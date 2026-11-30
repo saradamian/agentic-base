@@ -37,11 +37,8 @@ from statistics import NormalDist
 from typing import Any, Protocol
 
 from agentic_base.domain.outcomes import LabelAuthority, authority_of
-from agentic_base.domain.validity import INCLUDED, wilson_interval
+from agentic_base.domain.validity import _Z_95, INCLUDED, wilson_interval
 from agentic_base.limits import get_limits
-
-_Z_95 = NormalDist().inv_cdf(0.975)
-"""Two-sided 95% normal quantile. Full precision keeps the interval equal to published tables."""
 
 
 class ScoredObservation(Protocol):

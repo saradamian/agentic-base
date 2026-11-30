@@ -54,6 +54,7 @@ import math
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from statistics import NormalDist
 from typing import Any, Protocol
 
 from agentic_base.limits import get_limits
@@ -86,8 +87,9 @@ ANY_EXCLUSION = "any_exclusion"
 """Reserved channel name for the pooled rate: everything that left an arm's denominator, for
 any reason. This is the rate free-text channel names cannot dilute."""
 
-_Z_95 = 1.96
-"""Two-sided 95% normal quantile, the confidence the intervals below are stated at."""
+_Z_95 = NormalDist().inv_cdf(0.975)
+"""Two-sided 95% normal quantile, the confidence the intervals below are stated at. Full
+precision keeps the intervals equal to published tables and to `domain.contrast`."""
 
 
 def wilson_interval(
@@ -95,9 +97,11 @@ def wilson_interval(
 ) -> tuple[float, float]:
     """The Wilson (1927) score interval for a single proportion `count / total`.
 
-    The closed-form roots of the score equation, clamped to [0, 1]. Chosen over the Wald
-    interval because it behaves at the boundaries this module lives at: a zero count gives a
-    non-degenerate interval instead of (0, 0). Counts are usually whole runs; a planning
+    The closed-form roots of the score equation, clamped to [0, 1]. At a zero count the lower
+    root is 0, and at a full count the upper root is 1. Floating-point arithmetic reaches them
+    only up to rounding, so the function returns those two ends as exact values. Chosen over the
+    Wald interval because it behaves at the boundaries this module lives at: a zero count gives
+    a non-degenerate interval instead of (0, 0). Counts are usually whole runs; a planning
     calculation passes expected counts, which need not be.
     """
     if total <= 0:
@@ -107,7 +111,9 @@ def wilson_interval(
     denominator = 1 + z2 / total
     centre = (p + z2 / (2 * total)) / denominator
     half = z * math.sqrt(p * (1 - p) / total + z2 / (4 * total * total)) / denominator
-    return (max(0.0, centre - half), min(1.0, centre + half))
+    low = 0.0 if count == 0 else max(0.0, centre - half)
+    high = 1.0 if count == total else min(1.0, centre + half)
+    return (low, high)
 
 
 def newcombe_interval(
