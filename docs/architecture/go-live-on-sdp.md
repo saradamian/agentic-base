@@ -19,12 +19,13 @@ timeout, and the registries are build arguments.
 
 ## What a person has to do
 
-1. **Access.** A platform forge account through SURFconext, then a ticket to IS to activate it,
-   then permission to create a project in the target group.
-2. **Create the project.** Repository and group settings are GitOps through the platform's GitLab
-   configuration repository, so this is a merge request there. Home: the group that owns the AI
-   Factory work, not a personal namespace.
-3. **Compose and push.** `overlay.py compose` against the released tag, then push to the new
+1. **Access.** Get a platform forge account through SURFconext, and ask SURF's internal IT service
+   desk in a ticket to activate it. Then get permission to create a project in the target group.
+2. **Create the project.** Repository and group settings live in the platform's GitLab
+   configuration repository and are applied by GitOps, so the project is created by a merge
+   request to that repository. Create it in the group that owns the AI Factory work, and never in
+   a personal namespace.
+3. **Compose and push.** Run `overlay.py compose` against the released tag, then push to the new
    project. The overlay's `sync-upstream` job keeps it current afterwards and opens a merge
    request per sync.
 4. **Request a tenant** through the developer portal's self-service form: a namespace, access,
