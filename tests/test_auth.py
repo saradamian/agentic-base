@@ -427,7 +427,7 @@ def test_a_page_on_another_origin_cannot_read_the_runs_by_default(test_client) -
     opened could read every run on a local instance."""
     response = test_client.get(
         "/runs/export",
-        params={"tenant": "hpml"},
+        params={"tenant": "tenant-a"},
         headers={"Origin": "https://evil.example"},
     )
 

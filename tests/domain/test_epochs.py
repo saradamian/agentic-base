@@ -26,7 +26,7 @@ def _change() -> MeaningChange:
 
 def _record(*, revision: str = "abc1234", offset_days: int = 0) -> RunRecord:
     return RunRecord(
-        tenant="hpml",
+        tenant="tenant-a",
         code_revision=revision,
         created_at=LANDED + timedelta(days=offset_days),
     )
@@ -95,7 +95,7 @@ EPOCHS = VersionEpochs(epochs=(frozenset({"", BASE_03, BASE_04}), frozenset({BAS
 
 def _run_on(**versions: str) -> RunRecord:
     return RunRecord(
-        tenant="hpml", code_revision="abc1234", component_versions=dict(versions)
+        tenant="tenant-a", code_revision="abc1234", component_versions=dict(versions)
     )
 
 

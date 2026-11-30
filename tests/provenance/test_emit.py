@@ -22,7 +22,7 @@ CREATED = datetime(2026, 9, 12, 10, 0, tzinfo=UTC)
 
 def _run(**overrides) -> RunRecordCreate:
     base = dict(
-        tenant="hpml",
+        tenant="tenant-a",
         code_revision="ba38f821",
         component_versions={"surf-agentic-base": "0.2.0"},
         item="task-1",
@@ -78,7 +78,7 @@ def test_openlineage_event_carries_authority_in_a_declared_facet() -> None:
     assert facet["_schemaURL"] == OUTCOME_FACET_SCHEMA
     assert facet["authority"] == "authoritative"
     assert facet["joules"] == 41.5
-    assert event["job"] == {"namespace": "hpml", "name": "full", "facets": {}}
+    assert event["job"] == {"namespace": "tenant-a", "name": "full", "facets": {}}
     assert event["run"]["facets"]["processing_engine"]["version"] == "0.2.0"
     assert event["eventType"] == "COMPLETE"
 

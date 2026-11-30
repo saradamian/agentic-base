@@ -29,7 +29,7 @@ class _Row:
 
 def _payload(**kwargs) -> RunRecordCreate:
     body = {
-        "tenant": "hpml",
+        "tenant": "tenant-a",
         "code_revision": "abc1234",
         "system_prompt": "you are an agent working for Maria Jansen",
         "messages": [{"role": "user", "content": "mail maria@example.org"}],

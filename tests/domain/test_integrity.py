@@ -11,7 +11,7 @@ from agentic_base.domain.run_record import LabelSource, RunRecord
 
 def _records(n: int) -> list[RunRecord]:
     return [
-        RunRecord(tenant="hpml", item=f"task-{i}", arm="baseline") for i in range(n)
+        RunRecord(tenant="tenant-a", item=f"task-{i}", arm="baseline") for i in range(n)
     ]
 
 

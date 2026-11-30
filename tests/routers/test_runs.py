@@ -7,7 +7,7 @@ from agentic_base.domain.run_record import LabelSource, RunStatus
 
 def _payload(**kwargs) -> dict:
     body = {
-        "tenant": "hpml",
+        "tenant": "tenant-a",
         "code_revision": "abc1234",
         "item": "task-1",
         "arm": "baseline",
@@ -98,7 +98,7 @@ def test_the_validity_report_flags_an_arm_correlated_exclusion(test_client) -> N
 
 def test_recording_a_run_without_a_code_revision_is_refused(test_client) -> None:
     """Placement against a later meaning change cannot be recovered, so it is required now."""
-    response = test_client.post("/runs", json={"tenant": "hpml", "item": "x"})
+    response = test_client.post("/runs", json={"tenant": "tenant-a", "item": "x"})
 
     assert response.status_code == 422
 
@@ -163,7 +163,7 @@ def test_a_run_is_served_as_an_openlineage_event(test_client) -> None:
 
     assert response.status_code == 200
     event = response.json()
-    assert event["job"]["namespace"] == "hpml"
+    assert event["job"]["namespace"] == "tenant-a"
     assert event["run"]["facets"]["agenticBaseOutcome"]["authority"] == "none"
 
 
@@ -374,7 +374,7 @@ def test_an_approval_added_later_is_redacted_and_counted_like_the_runs_own(
     counts = response.json()["extra"]["redaction"]
     assert counts["examined"] == 3
     assert counts["found"] == {"PERSON": 3}
-    assert test_client.get("/runs/integrity", params={"tenant": "hpml"}).json()[
+    assert test_client.get("/runs/integrity", params={"tenant": "tenant-a"}).json()[
         "intact"
     ]
 

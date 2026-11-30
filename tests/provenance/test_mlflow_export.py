@@ -46,7 +46,7 @@ def _id() -> str:
 
 def _run(**overrides) -> RunRecordCreate:
     base = dict(
-        tenant="hpml",
+        tenant="tenant-a",
         code_revision="ba38f821",
         component_versions={"surf-agentic-base": "0.3.1"},
         item="task-1",

@@ -26,7 +26,7 @@ from agentic_base.domain.run_record import (
 from agentic_base.routers import runs
 
 
-def _post(client, tenant: str = "hpml", item: str = "task-1") -> str:
+def _post(client, tenant: str = "tenant-a", item: str = "task-1") -> str:
     body = {
         "tenant": tenant,
         "code_revision": "abc1234",
@@ -38,7 +38,7 @@ def _post(client, tenant: str = "hpml", item: str = "task-1") -> str:
     return response.json()["run_id"]
 
 
-def _integrity(client, tenant: str = "hpml") -> dict:
+def _integrity(client, tenant: str = "tenant-a") -> dict:
     return client.get("/runs/integrity", params={"tenant": tenant}).json()
 
 
@@ -110,7 +110,7 @@ def test_a_run_written_straight_into_the_database_is_reported(
 ) -> None:
     _post(test_client)
     with Session(engine) as session:
-        session.add(RunRecord(tenant="hpml", item="smuggled", arm="baseline"))
+        session.add(RunRecord(tenant="tenant-a", item="smuggled", arm="baseline"))
         session.commit()
 
     verdict = _integrity(test_client)
@@ -142,7 +142,7 @@ def _forged_entry(record: RunRecord, event: str, chain_seq: int = 1) -> AuditEnt
 
 
 def test_two_entries_cannot_chain_to_the_same_predecessor(engine) -> None:
-    record = RunRecord(tenant="hpml", item="a", arm="baseline")
+    record = RunRecord(tenant="tenant-a", item="a", arm="baseline")
     with Session(engine) as session:
         session.add(record)
         audit.append(session, record, "created")
@@ -164,7 +164,7 @@ def test_a_write_that_loses_the_race_is_refused_not_written(
 
     monkeypatch.setattr(audit, "append", stale)
     response = test_client.post(
-        "/runs", json={"tenant": "hpml", "code_revision": "abc", "item": "second"}
+        "/runs", json={"tenant": "tenant-a", "code_revision": "abc", "item": "second"}
     )
 
     assert response.status_code == 409
@@ -188,7 +188,7 @@ def test_a_conflict_raised_while_the_entry_is_flushed_is_a_409_not_a_500(
 
     monkeypatch.setattr(audit, "append", stale)
     response = test_client.post(
-        "/runs", json={"tenant": "hpml", "code_revision": "abc", "item": "second"}
+        "/runs", json={"tenant": "tenant-a", "code_revision": "abc", "item": "second"}
     )
 
     assert response.status_code == 409
@@ -210,7 +210,7 @@ def test_a_write_that_loses_the_race_once_is_retried_and_recorded(
 
     monkeypatch.setattr(audit, "append", stale_once)
     response = test_client.post(
-        "/runs", json={"tenant": "hpml", "code_revision": "abc", "item": "second"}
+        "/runs", json={"tenant": "tenant-a", "code_revision": "abc", "item": "second"}
     )
     monkeypatch.undo()
 
@@ -463,7 +463,7 @@ def test_a_deleted_head_reads_as_truncation_not_as_intact(test_client, engine) -
     """Removing the anchor with the tail is the next move an editor would try."""
     _post(test_client)
     with Session(engine) as session:
-        session.delete(session.get(ChainHead, "hpml"))
+        session.delete(session.get(ChainHead, "tenant-a"))
         session.commit()
 
     verdict = _integrity(test_client)
@@ -520,12 +520,12 @@ def test_an_entry_whose_actor_is_rewritten_breaks_the_chain(
 
 def test_an_entry_written_before_the_log_named_actors_still_verifies(engine) -> None:
     """Entries from before 0.11 carry no actor; the hash leaves an empty one out."""
-    record = RunRecord(tenant="hpml", item="a", arm="baseline")
+    record = RunRecord(tenant="tenant-a", item="a", arm="baseline")
     with Session(engine) as session:
         session.add(record)
         audit.append(session, record, "created")
         session.commit()
         assert session.exec(select(AuditEntry)).one().actor == ""
-        verdict = audit.verify(session, "hpml")
+        verdict = audit.verify(session, "tenant-a")
 
     assert verdict.intact
