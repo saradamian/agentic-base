@@ -12,7 +12,7 @@ names its guard. Where there is none, the section says so.
 Two repositories in the same group, mature on opposite axes. The numbers below were counted in
 the repositories:
 
-| | willma2 | agentic-env |
+| | inference service | agentic-env |
 |---|---|---|
 | merged through review | 490 merge requests | ~87 % of 1,823 commits went straight to trunk |
 | test functions | 278 | 6,249 |
@@ -20,10 +20,10 @@ the repositories:
 | conventional commits | 4.5 % | 95 %, hook-enforced |
 | deploy, backup, rollback | yes | not applicable |
 
-Neither is the model on its own. willma2 has the process and not the rigor; agentic-env has the
-rigor and not the process. This repository takes both, and it could because it had no history to
-migrate when the choice was made. That window closes once a repository has contributors and a
-release. So the settings go in on the first day.
+Neither is the model on its own. The inference service's repository has the process and not the
+rigor; agentic-env has the rigor and not the process. This repository takes both, and it could
+because it had no history to migrate when the choice was made. That window closes once a
+repository has contributors and a release. So the settings go in on the first day.
 
 ## A guard that cannot fail is worse than none
 
@@ -286,11 +286,12 @@ added without the check.
 
 ## Settings that are free on the first day
 
-From willma2, which merged 490 requests this way: rebase merge, squash always, pipeline must pass,
-discussions resolved, source branch removed, protected trunk. Here they are a branch ruleset
-requiring pull requests, six required checks strict (both interpreters, the dependency review,
-the audit, the secret scan and the image), linear history, resolved threads, no force-push, no
-deletion and no bypass actors, plus a tag ruleset making releases immutable.
+From the inference service's repository, which merged 490 requests this way: rebase merge, squash
+always, pipeline must pass, discussions resolved, source branch removed, protected trunk. Here
+they are a branch ruleset requiring pull requests, six required checks strict (both interpreters,
+the dependency review, the audit, the secret scan and the image), linear history, resolved
+threads, no force-push, no deletion and no bypass actors, plus a tag ruleset making releases
+immutable.
 
 Required approvals are zero, deliberately, while there is one maintainer: a person cannot approve
 their own pull request, and a rule that blocks everything gets bypassed. The gate is the reviewer
