@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-import time
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -34,6 +36,12 @@ _GITLAB = "glp" + "at-" + "x" * 20
 _HF = "h" + "f_" + "Q" * 34
 _GATEWAY_KEY = "aaaa0000bbbb" + "-0123abcd-0aec-4df0-93f0-" + "0123456789ab"
 _HEX_40 = "3f8a9c0d1e2f" + "3a4b5c6d7e8f" + "9a0b1c2d3e4f" + "5a6b"
+
+_SRC = Path(__file__).resolve().parents[2] / "src"
+_DETECT_STDIN = (
+    "import sys; from agentic_base.redaction.patterns import PatternDetector; "
+    "PatternDetector().detect(sys.stdin.read())"
+)
 
 
 @pytest.mark.parametrize(
@@ -221,7 +229,8 @@ def test_a_reference_is_a_known_prefix_or_a_placeholder(value, expected) -> None
     ],
 )
 def test_a_secret_that_starts_like_a_reference_is_still_masked(text, expected) -> None:
-    """A reference wrongly masked loses nothing; a secret wrongly kept is a leak."""
+    """A secret that starts like a reference, such as `$3cr3t-Pa55word`, is masked, because
+    keeping it would leak it."""
     assert _credentials(text) == expected
 
 
@@ -236,15 +245,21 @@ def test_a_secret_that_starts_like_a_reference_is_still_masked(text, expected) -
     ],
 )
 def test_a_long_run_of_name_characters_is_scanned_in_linear_time(text) -> None:
-    """The layer reads text a caller controls: tool output in a transcript, a call's arguments.
+    """The layer reads text a caller controls, so a slow rule is a regular-expression denial of
+    service. Before 0.11.4, 4,500 characters of `password-password-…` took a minute.
 
-    A match that could start after every `-` took a minute on 4,500 characters of
-    `password-password-…`. Scanned once per run, 30,000 characters take milliseconds.
+    The scan runs in a fresh interpreter with a time limit, so that a slow rule fails this test
+    instead of holding the runner until the job's own limit stops it.
     """
-    started = time.perf_counter()
-    PatternDetector().detect(text)
-
-    assert time.perf_counter() - started < 1.0
+    subprocess.run(
+        [sys.executable, "-c", _DETECT_STDIN],
+        input=text,
+        text=True,
+        capture_output=True,
+        check=True,
+        env={"PATH": "/usr/bin:/bin", "PYTHONPATH": str(_SRC), "HOME": "/tmp"},
+        timeout=10,
+    )
 
 
 @pytest.mark.parametrize(

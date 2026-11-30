@@ -115,7 +115,7 @@ def is_a_reference(value: str) -> bool:
     names a field, and `<password>` or `<CREDENTIAL>` is a placeholder or a value already
     redacted. The shapes are narrow because the two mistakes cost different things: a reference
     taken for a secret is masked and loses nothing, but a secret taken for a reference is kept.
-    So `$3cr3t-Pa55word` and `<k7Qm2pXz9LwR4tYb>` are not references.
+    That is why `$3cr3t-Pa55word` and `<k7Qm2pXz9LwR4tYb>` are not references.
     """
     if value.startswith("${") and value.endswith("}"):
         return True
@@ -191,10 +191,12 @@ _SECRET_WORD = (
     r"|auth[_-]?token|token)"
 )
 
-# A name starts only where no name character comes before it, and a scan that cannot be followed
-# by what comes next does not give back characters (`(?>…)`, `*+`, Python 3.11). Starting after
-# every `-` made these rules quadratic on a long dashed run, and cubic with two lazy scans: 4,500
-# characters of `password-password-…` took a minute.
+# These rules must run in linear time, because they read text a caller controls. A name may start
+# only where no name character precedes it (a negative lookbehind), so each run of name characters
+# is tried once. The scans that run to the end of a name are possessive or atomic (`*+` and
+# `(?>…)`, both new in Python 3.11), so they never give back what they matched. Before 0.11.4 a
+# name could start after every `-`. The rules were then quadratic on a long dashed run, and cubic
+# where a rule had two lazy scans: 4,500 characters of `password-password-…` took a minute.
 
 #: The name of a secret and its separator: `password=`, `PGPASSWORD=`, `"api_key": `,
 #: `aws_secret_access_key = `. The name may carry a prefix; it must end in one of these words.
