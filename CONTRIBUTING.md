@@ -15,15 +15,17 @@ correct; that goes in the commit message and, when it is a decision, in `docs/de
 
 The **library half** is what other projects import. It installs on Python 3.11 with pydantic,
 pydantic-settings, httpx and PyYAML, and nothing else. The portable modules are listed in
-`tests/test_portable_surface.py`, and its guards fail when the list stops being true. The **service half** is an optional extra. If your change makes a portable module import a
-service dependency, the suite tells you.
+`tests/test_portable_surface.py`, and its guards fail when the list stops being true. The
+**service half** is an optional extra. If your change makes a portable module import a service
+dependency, the suite tells you.
 
 ## Values that belong somewhere else
 
 A fact about *where* this software runs, such as a registry, a hostname, a pull secret or an
-environment name, does not go in code, chart defaults or the Dockerfile. It goes in a deployment overlay outside this repository, and the overlay may only
-add files, never modify ours; `overlay.cfg` declares which paths it owns and a guard refuses a
-change here that creates one. The Dockerfile takes registries as build arguments for this reason.
+environment name, does not go in code, chart defaults or the Dockerfile. It goes in a deployment
+overlay outside this repository. The overlay may only add files and never modifies ours.
+`overlay.cfg` declares which paths it owns, and a guard refuses a change here that creates a file
+at one of those paths. The Dockerfile takes registries as build arguments for this reason.
 The pattern and its tool are in `docs/architecture/deployment-overlay.md`.
 
 ## Running the gate
@@ -42,8 +44,8 @@ Two real defects reached the public gate that way in one day. If a warning must 
 scope a `filterwarnings` entry to that one message, name the upstream cause, and say when it can
 be removed.
 
-Continuous integration runs the same five steps on 3.11 and 3.14. If your machine has only one,
-the runner is the other. Three more checks are required to merge and run on GitHub: a dependency
+Continuous integration runs the same five steps on 3.11 and 3.14. If your machine has only one of
+those Python versions, CI runs the other. Three more checks are required to merge and run on GitHub: a dependency
 review of what the change adds, an audit of the fully pinned set, and a secret scan over every file
 and every commit.
 
@@ -108,14 +110,15 @@ Semantic versioning. The version is the git tag; nothing is edited to cut a rele
   and publishes a GitHub release with generated notes. A second job takes those same files,
   verifies each against its attestation, and publishes them to PyPI by trusted publishing. No
   token is stored anywhere.
-- One version per merge a consumer is waiting on. A local tag is never re-pointed after it has
-  been announced; three releases in one day crossed with a push that way.
+- One version per merge a consumer is waiting on. A local tag is never moved after it has been
+  announced. On 12 September 2026 a tag was moved after it had been announced. The old tag had
+  already been pushed, so the release went out without the change. A second release had to follow.
 - A merge a consumer waits on gets its tag the same day. Nothing fails on its own when that is
   forgotten, so `release-drift` runs daily and keeps one issue open while `main` has carried
   unreleased commits for more than a week. It cannot tag; a release tag is signed by a person.
 - `CITATION.cff` carries the version and the release date, and `charts/app/Chart.yaml` carries the
-  version as `appVersion`, which is the image tag a deployment gets by default; update all three
-  in the same change that tags.
+  version as `appVersion`, which is the image tag a deployment gets by default. In the change that
+  the tag points at, update the version and the date in `CITATION.cff` and the chart's `appVersion`.
 
 ## Dependencies
 

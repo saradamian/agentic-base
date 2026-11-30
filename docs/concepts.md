@@ -31,9 +31,9 @@ when, kept beside the run.
 nothing is stored unredacted.
 
 **Erasure.** Emptying a person's transcript and names on request or after a tenant's retention
-period, while the audit chain still verifies and reports that the erasure happened. What the chain
-holds as values, the item and arm among them, stays, and so does the writer's `extra`, so those
-name the work and never a person.
+period, while the audit chain still verifies and reports that the erasure happened. The values
+that the chain holds stay, among them the item and the arm, and so does the writer's `extra`.
+Those fields must therefore name the work and never a person.
 
 ## The two checks
 
@@ -46,9 +46,9 @@ timeout, a crash, an error, a limit, a record with no verdict (`no_verdict`), a 
 started (`never_attempted`, see `agentic_base.domain.validity`). The check counts each channel per
 arm. A run that is counted is `included`.
 
-**Sound, not sound, inconclusive.** What `check_comparison` returns. *Not sound* means some
-exclusion channel's rate differs between arms by more than a 95% interval and an absolute floor
-allow, so a resolve rate computed over the survivors compares different populations. *Inconclusive*
+**Sound, not sound, inconclusive.** What `check_comparison` returns. *Not sound* means that, for some exclusion channel, the 95% interval of the difference in rate between arms
+excludes zero and the difference clears an absolute floor. A resolve rate computed over the
+survivors then compares different populations. *Inconclusive*
 means there is too little data for the interval to decide. *Sound* means neither.
 
 **Could have flagged.** Whether the check was able to fail on this input. With one arm, or with no
@@ -60,5 +60,6 @@ An outcome with no scorer is refused by the service.
 
 **Citable and diagnostic.** A scorer's standing (`LabelAuthority`). Only the benchmark's own
 harness or grader and a person are *citable*; everything else is *diagnostic*. A diagnostic
-verdict is recorded and is never reported as a result. A citable scorer that failed open is marked *degraded* and loses
-its standing for that run.
+verdict is recorded and is never reported as a result. A citable scorer that failed open, and
+returned an answer although it did not work, is marked *degraded* and loses its standing for that
+run.

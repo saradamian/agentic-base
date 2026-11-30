@@ -81,8 +81,7 @@ the install, the tokens, and what each example prints.
 
 A server that gives an agent tools needs four things this library has: a way to declare a tool,
 a result type, a fetch that refuses internal addresses on every hop, and a record of each call.
-They are in the library half, which installs on Python 3.11 with four dependencies and no
-database.
+They are in the library half (see Installing).
 
 ```python
 import hashlib
@@ -117,18 +116,23 @@ observer.record("checksum", {"url": "https://example.org/x"}, "...", True, 12.0)
 - `observer_from_environment` returns a recorder that appends one JSON line per call, failed
   calls included. By default the lines go to one file a month in
   `~/.local/state/agentic-base/calls` (under `$XDG_STATE_HOME` when that is set), readable by
-  you only, for six months. `AP_CALL_LOG` names another file, and `AP_CALL_LOG=off` records nothing. Every
-  string in the arguments passes through the pattern layer before it is written, so a token in a URL or
-  an address in a `to` field lands as its entity type (`AP_CALL_LOG_REDACTION`: `patterns`, `credentials`
-  or `off`). A host with its own journal implements `CallObserver` instead.
+  you only, for six months. A token in a URL or an address in a `to` field must not reach the
+  log, so every string in the arguments passes through the pattern layer and is written as its
+  entity type. A host with its own journal implements `CallObserver` instead.
 - `ObservingMiddleware` puts that observer in front of every tool call of a server built on the
   MCP SDK: `MCPServer(name, middleware=[ObservingMiddleware(observer_from_environment(server=name))])`.
   It imports nothing from the SDK, so it adds no dependency to the library half. Each line then
   also says which client and request the call came from, its trace and span ids, the caller's
-  `_meta` keys and, for a failed call, the error the client got. `call_context` and `call_outcome`
-  build those fields for a relay in front of a server that is not built on this library, and
-  `call_log_schema()` is the JSON Schema a line satisfies. An agent that sends its run id
+  `_meta` keys and, for a failed call, the error the client got. An agent that sends its run id
   as `_meta["agentic_base.run_id"]` gets its calls joined to its run record.
+- For a relay in front of a server that is not built on this library, `call_context` and
+  `call_outcome` build the same fields. `call_log_schema()` is the JSON Schema that a line
+  satisfies.
+
+| setting | effect |
+|---|---|
+| `AP_CALL_LOG` | another file for the call log; `off` records nothing |
+| `AP_CALL_LOG_REDACTION` | `patterns` (the default), `credentials` or `off` |
 
 What is deliberately not here: the server loop itself. The MCP SDK has it, and a server of a few
 tools is about a hundred lines on the SDK's low-level `Server`.
@@ -211,10 +215,11 @@ policy that allows only the destinations you intend.
 
 ## What it is not
 
-Not an agent framework, a tracing backend, a metrics store, an experiment tracker, a workflow
-engine or an inference server. Each exists and is better than one we would write.
+It is not an agent framework, a tracing backend, a metrics store, an experiment tracker, a
+workflow engine or an inference server. Each of those exists, and does the job better than one we
+would write.
 
-Not an enforcement layer either. The writer states the principal, the data class, the isolation
+It is not an enforcement layer either. The writer states the principal, the data class, the isolation
 tier and the approvals, and the record keeps what it was told. Whether the cluster, the network
 and the approval were real is for the caller to check at its own boundary. The service refuses
 only the three things listed under the contract.

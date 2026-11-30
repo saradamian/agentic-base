@@ -65,13 +65,13 @@ outcomes: 27 name a citable scorer, 4 diagnostic, 2 name none
 
 An excluded run has no outcome, so the difference is given three ways:
 
-- **Tasks both arms scored.** The difference, its 95% interval and McNemar's exact test. Both
-  arms faced the same tasks. Both arms finished them, so they lean easy. The number compares the
-  two arms on these tasks.
-- **Excluded runs counted as failures.** Every task either arm attempted. This reading is lowest
-  for the arm with more exclusions.
-- **Assumption-free bounds.** Every excluded outcome set to its worst value, then to its best. A
-  sign inside these bounds holds whatever the excluded runs would have done.
+- **Tasks both arms scored.** This gives the difference, its 95% interval and McNemar's exact
+  test. Both arms faced the same tasks, and both finished them, so the tasks tend to be the easier
+  ones. The number compares the two arms on these tasks.
+- **Excluded runs counted as failures.** This counts every task that either arm attempted. The
+  reading is lowest for the arm with more exclusions.
+- **Assumption-free bounds.** Every excluded outcome is set to its worst value, then to its best.
+  A sign inside these bounds holds whatever the excluded runs would have done.
 
 The bounds describe these tasks. The interval describes what to expect on new ones. In the example
 both are right. Whatever the timeouts hid, the planner resolves more of these twenty tasks.

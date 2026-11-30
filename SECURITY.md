@@ -24,8 +24,9 @@ and a credit in the advisory unless you ask otherwise.
 ## Scope
 
 The service refuses by default. Every data route needs a bearer token from `API_TOKENS`, and a
-token reaches only the tenants listed for it; another tenant's run looked up by id is not found
-rather than forbidden. `AUTH=none` exists for local development and logs a warning. A way to read
+token reaches only the tenants listed for it. Another tenant's run, looked up by id, returns 404
+Not Found, so the answer does not confirm that the run exists. `AUTH=none` exists for local
+development and logs a warning. A way to read
 or write a tenant's runs without a token that lists it is a vulnerability, and so is a way to
 record a citable outcome through a token whose entry does not grant that scorer under
 `label_sources`.
@@ -33,7 +34,8 @@ record a citable outcome through a token whose entry does not grant that scorer 
 The library half fetches URLs on behalf of agents and filters generated code before it runs.
 Both are documented as bounding accidental damage, not as boundaries against an adversary; see
 the module docstrings in `src/agentic_base/security` and `src/agentic_base/code_policy`. A report
-that one of them is escapable by a determined attacker is welcome and will be handled, but it is not a surprise.
+that a determined attacker can escape one of them is welcome and will be handled. The documents
+already say that both can be escaped.
 Where an agent is untrusted, enforce outbound access in the network as well: an egress proxy, or
 a network policy that allows only the destinations you intend.
 
@@ -74,8 +76,8 @@ and card numbers, IP addresses and the Dutch citizen service number; `REDACTION=
 and places, from a model on Willma with GLiNER as the fallback, and refuses the write when neither
 can run. Credentials and the other pattern findings are masked before any text is sent to the
 model. `docs/architecture/redaction.md` has the modes, what each caught on a sample, and what each
-costs. Every record carries the `redaction` field, naming the instrument, its mode and its
-model, and the `classification` of the data the run touched. A
-transcript with `none` and a personal classification is a finding, and personal or health data
-on the community isolation tier is refused at the write. Redaction replaces what it finds; it
-does not remove personal data from a prompt before a model sees it, which is the agent's side.
+costs. Every record carries the `redaction` field, naming the instrument, its mode and its model,
+and the `classification` of the data the run touched. A transcript with `none` and a personal
+classification is a finding, and personal or health data on the community isolation tier is
+refused at the write. Redaction replaces what it finds in the stored transcript. Removing personal
+data from a prompt before a model sees it is the agent's job.

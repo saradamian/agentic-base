@@ -27,11 +27,11 @@ It refuses three things at the write path:
 
 Every create, label and approval joins a per-tenant hash chain, and `GET /runs/integrity` reports
 what it verified. Each entry names who made the change, and `GET /runs/{run_id}/history` lists
-a run's changes in order: what happened, when, and by which token. A person can be erased on request or on a schedule with the chain still
-verifying. A tenant takes its whole corpus away in one request, in the shape the write path
-accepts.
+a run's changes in order: what happened, when, and by which token. A person can be erased on
+request or on a schedule, and the chain still verifies. A tenant can export its whole corpus in
+one request, in the shape that the write path accepts.
 
-## An agent that works for people
+## A worked example: a review agent
 
 `examples/service_agent.py` records a merge-request review agent's runs through the client: who
 each review was for, the data class and tier, how the person was told it was an AI, a maintainer's
@@ -45,8 +45,8 @@ REDACTION=patterns uvicorn agentic_base.main:get_app --factory --port 8080   # i
 python examples/service_agent.py                                            # in another
 ```
 
-The service needs only the install; the example scripts are in the repository's `examples/`
-directory, so run them from a checkout (`just run` there starts the same service with reload).
+The service needs only the install. The example scripts are in the repository's `examples/`
+directory, so run them from a checkout, where `just run` starts the same service with reload.
 
 ```text
 1. Three reviews, each recorded for the person who asked
@@ -129,14 +129,15 @@ just run          # uvicorn with reload on :8080
 just check        # tests with coverage, ruff, mypy
 ```
 
-SQLite by default, so it runs with no infrastructure; PostgreSQL in every deployed environment.
+The service uses SQLite by default, so it runs with no infrastructure. Every deployed environment
+uses PostgreSQL.
 
 Every data route requires a bearer token. `API_TOKENS` maps each token to the tenants it may use,
-`["*"]` for all of them. A token may instead map to `{"tenants": [...], "label_sources": [...]}`;
-only the citable sources named there may be asserted through it, and the plain list shape grants
-none, so a writer token records diagnostic outcomes and cannot mint citable results. The object
-shape may also carry `"name"`, which is how the audit log refers to the token; without one the
-log writes `token:` and twelve hex characters of the token's digest, never the token. With no
+`["*"]` for all of them. A token may instead map to `{"tenants": [...], "label_sources": [...]}`.
+Only the citable sources named there may be asserted through that token. The plain list shape
+grants none, so a writer token records diagnostic outcomes and cannot create citable results. The
+object shape may also carry `"name"`, which the audit log uses for the token. Without a name the
+log writes `token:` and twelve hex characters of the token's digest, and never the token. With no
 tokens set the service refuses every data request and says what to set. `AUTH=none` turns the
 check off for local development and logs a warning when the service starts that way.
 
