@@ -1,15 +1,16 @@
 # The engineering standard
 
-Why the rules in `CONTRIBUTING.md` are the rules. That file says what to do; this one says what
-each rule cost to learn and, for every rule, which test fails when it stops being true.
+This page explains why the rules in `CONTRIBUTING.md` are the rules. That file says what to do.
+This one says what each rule cost to learn and, for every rule, which test fails when it stops
+being true.
 
 The reason for the split is the standard's own first principle. Prose has no positive control: a
-paragraph asserting a property stays comfortable while the property rots. So every section below
+paragraph that asserts a property still reads as true after the property has stopped holding. So every section below
 names its guard. Where there is none, the section says so.
 
 ## Where it comes from
 
-Two repositories in the same group, mature on opposite axes. The numbers below were counted in
+Two repositories in the same group are mature on opposite axes. The numbers below were counted in
 the repositories:
 
 | | inference service | agentic-env |
@@ -48,20 +49,21 @@ is the pattern in one name: a reader that could not ask must not report clean.
 
 ## A reader that could not ask must not report clean
 
-Distinct from the above, and the more common shape. The instrument works; it just could not reach
-the thing it was asked about, and it returns the same value as a genuine negative.
+This differs from the section above, and it is the more common shape. The instrument works. It
+just could not reach the thing it was asked about, and it returns the same value as a genuine
+negative.
 
 A documentation-drift gate whose model endpoint was unreachable produced 2,560 "uncertain"
 verdicts, zero "stale", and exited 0. A permitted-to-fail flag turned that into silence, and a
 wrong instruction merged behind the green pipeline. The exit contract now separates "nothing was
-stale" from "nothing was checked", which is one extra exit code and the whole difference.
+stale" from "nothing was checked", with one extra exit code.
 
 **Guard:** the deployment overlay's `doc-drift` job runs the tool once against an unreachable
 endpoint and requires the "could not check" exit before trusting the real run. An older release
 exits 0 there and the job fails, naming the reason. Upstream, `collection_ok` exists for the same
 reason on the telemetry path.
 
-## A permitted red is silence, not a warning
+## A job that is allowed to fail hides its failure
 
 The pipeline verdict is what people read. A job allowed to fail, that fails, is indistinguishable
 from one that passed unless someone opens the job list and then opens the job. Two gates in the
@@ -70,8 +72,8 @@ separate sessions read that job list and moved past the red.
 
 If a check cannot block, delete it or make it post something that reaches the verdict line.
 
-**Guard:** `assert:no-permitted-failures` queries the *running pipeline's own job list* rather than
-reading the pinned component's templates, because the component is renovate-bumped and a static
+**Guard:** `assert:no-permitted-failures` queries the *running pipeline's own job list*, and does
+not read the pinned component's templates, because the component is renovate-bumped and a static
 read describes only today's version. It is explicitly not permitted to fail, and it fails when it
 cannot read the list.
 
@@ -91,7 +93,7 @@ the pre-stop sleep plus a margin, and fails if a literal appears.
 
 ## Record provenance at the moment of the write
 
-A field that can be filled in later will not be: in the corpus this came from, 43% of recorded
+A field that can be filled in later will not be: in the predecessor project's corpus, 43% of recorded
 outcomes named no scorer at all, because attribution was a later step nobody ran (the numbers are
 in D5 of `docs/decisions.md`).
 
@@ -117,18 +119,19 @@ condition, an ADOPT module still carries the signature of doing the thing by han
 vocabulary is restated where it should be imported. It was seen red on the hand-rolled server
 before that server was replaced.
 
-## Site facts live in escaped configuration
+## Site facts live outside the repository
 
 A fact about *where* software runs belongs outside the artifact. That covers a registry, a
 hostname, a pull secret, an environment name and a catalogue entry. A chart
-that names one site's registry as its default is a chart that discloses a deployment topology and
-cannot be reused.
+that names one site's registry as its default discloses a deployment topology and cannot be
+reused.
 
 A deployment repository is this repository plus an additive overlay, kept current by merging.
 `docs/architecture/deployment-overlay.md` has the pattern and the alternatives considered.
 
-**Guard:** `overlay.cfg` declares the paths an overlay owns and `tests/test_overlay_contract.py`
-refuses a change here that creates one. The registries in the Dockerfile are build arguments.
+**Guard:** `overlay.cfg` declares the paths an overlay owns, and `tests/test_overlay_contract.py`
+refuses a change here that creates a file at one of those paths. The registries in the Dockerfile
+are build arguments.
 
 ## The library half must be importable by the people who will delete their copy
 
@@ -139,8 +142,8 @@ tool and a database driver, so importing a URL-safety helper would have pulled a
 container on a compute node. The floor is 3.11 since 0.11.0: 3.10 reached end of life on
 1 October 2026, and `agentic-env` itself had moved to 3.13 that month.
 
-Rules travel, storage does not. The outcome rules are functions over a structural protocol, so a
-consumer keeps its own record type and still gets them.
+The outcome rules are functions over a structural protocol, so a consumer keeps its own record
+type and still gets them. The rules travel to other projects, and the storage stays here.
 
 **Guard:** `tests/test_portable_surface.py` lists the portable modules. For each it checks that
 the module parses under the consumer's grammar, uses no runtime name newer than its floor, and
@@ -153,7 +156,7 @@ checks the linter's target version, which had been set to the syntax the consume
 This one has no guard. That is a known gap.
 
 `pyproject.toml` makes warnings errors. Every local run on one day suppressed them and reported 271
-passing; under the declared policy the suite could not collect at all. Two real defects were found
+passing. Under the declared policy the suite could not collect at all. Two real defects were found
 by the public gate instead, and six red pushes followed. A check run under a weaker regime than the
 one declared cannot fail on the class of defect that regime exists for.
 
@@ -173,27 +176,28 @@ overridden to use it, and the settings the service reads at start point there to
 **Guard:** `tests/test_config.py` fails when the database URL a test session sees is the default
 file in the working directory.
 
-## A push after auto-merge is armed is a push to nowhere
+## Push everything before you turn on auto-merge
 
-Auto-merge fires the moment the required checks pass. A commit pushed to the branch after that,
-an amend, a fix-up, a wording change, reaches the branch and never reaches `main`: the squash
+Auto-merge fires the moment the required checks pass. A commit pushed to the branch after that
+(an amend, a fix-up, a wording change) reaches the branch and never reaches `main`: the squash
 already happened and the pull request is closed. It has happened three times on this repository.
-Each time a consumer's tests found the missing commit; ours could not. Push everything, then arm.
-After a late push, read the pull request's state back before believing anything landed.
+Each time a consumer's tests found the missing commit. Ours could not. Push everything, then turn
+on auto-merge. After a late push, read the pull request's state back before you believe that the
+change is on `main`.
 
 There is no guard for this, because the thing that would fail is a check that did not run.
 
-## Signed history depends on the merge method, not on the author
+## The merge method decides whether history stays signed
 
-Measured here on 2026-09-12. Commits authored and signed locally arrived on the trunk unsigned,
+This was measured here on 2026-09-12. Commits authored and signed locally arrived on the trunk unsigned,
 because rebase merge replays each commit as a new object and does not sign what it replays; the
-author's signature cannot survive a changed parent. The same repository, squash merge, produces a
-verified commit.
+author's signature cannot survive a changed parent. In the same repository, a squash merge
+produces a verified commit.
 
 So the guarantee lives in the repository settings: rebase was removed from the allowed merge
-methods. A rule that can be bypassed by choosing the other button is not a rule.
+methods. Otherwise anyone could bypass the rule by choosing the other button.
 
-One caveat, because the green tick invites a stronger reading than it earns. A squash-merged
+One caveat follows, because the green tick invites a stronger reading than it earns. A squash-merged
 commit is signed by the forge. The signature attests that the forge performed the merge. It says
 nothing about who wrote the content.
 
@@ -213,17 +217,17 @@ kept in the overlay, because a list of what a site hides describes the site.
 
 Three instruments overlap here. The division between them is deliberate: two verdicts on one
 question drift, and the weaker one is the one people quote. **Credentials are gitleaks'**,
-over the history as well as the tree; this check does not look for them, for the same reason
+over the history as well as the tree. This check does not look for them, for the same reason
 `tests/test_secret_scan.py` holds one rule in one place. **The checksummed money and identity
-shapes are the redaction layer's**, so this check calls its detector rather than carrying a second
-copy of the eleven test and the Luhn check. **Hosts, home paths and internal-source attributions
+shapes are the redaction layer's**, so this check calls its detector and carries no second copy
+of the eleven test and the Luhn check. **Hosts, home paths and internal-source attributions
 are this check's own**: they are neither credentials nor personal data, no scanner is looking for
 them, and they are what a reader of a freshly published repository notices first. **Names of
 people are nobody's gate.** The redaction layer finds them with a model when a transcript is
 written, and a model cannot gate a build: an unreachable endpoint degrades to a permissive verdict
 and a green gate that could not have failed is worse than none. Measured on the product this
 standard was drawn from, every name-shaped hit in the source was a false positive, so names are
-the private list's job or a person's, and the guard says so rather than implying coverage.
+the private list's job or a person's. The guard says so, and does not imply that it covers them.
 
 **Guard:** `tests/test_public_hygiene.py`, with a planted-example test for every detector so the
 guard is known to fire. The history was searched the same way before the repository went public.
@@ -232,7 +236,7 @@ guard is known to fire. The history was searched the same way before the reposit
 
 A dependency with a known vulnerability arrives through an ordinary pull request, and a
 vulnerability disclosed after the pin lands arrives through nothing at all. Two checks on
-dependencies, both required to merge: a dependency review that refuses a new dependency with a known vulnerability
+dependencies are required to merge: a dependency review that refuses a new dependency with a known vulnerability
 of moderate severity or above, and an audit of the fully pinned set, every extra included. A
 release carries build provenance and an SBOM attestation for the distribution files, the SBOM
 taken from the wheel installed on the consumer floor. PyPI receives those files, never a second
@@ -243,8 +247,8 @@ Credentials are the other half, and a scanner only finds what its rules describe
 gitleaks reported a planted AWS key and missed a planted key in the shape a SURF service issues,
 because that shape matches no provider rule. GitHub's own generic patterns need paid Secret
 Protection and its API refuses to enable them on this repository. So gitleaks runs with one rule
-added, and that rule is the credential pattern the redaction layer already uses, held to it by a
-test rather than copied.
+added, and that rule is the credential pattern the redaction layer already uses. A test holds the
+two together, so the rule is not a copy.
 
 **Guard:** the three jobs in `.github/workflows/supply-chain.yml` are required status checks, so
 none can be skipped by a green gate; `tests/test_secret_scan.py` fails when the added rule stops
@@ -286,9 +290,10 @@ added without the check.
 
 ## Settings that are free on the first day
 
-From the inference service's repository, which merged 490 requests this way: rebase merge, squash
-always, pipeline must pass, discussions resolved, source branch removed, protected trunk. Here
-they are a branch ruleset requiring pull requests, six required checks strict (both interpreters,
+These settings come from the inference service's repository, which merged 490 requests this way:
+rebase merge, squash always, pipeline must pass, discussions resolved, source branch removed,
+protected trunk. Here they are a branch ruleset requiring pull requests, six required checks in
+strict mode (both interpreters,
 the dependency review, the audit, the secret scan and the image), linear history, resolved
 threads, no force-push, no deletion and no bypass actors, plus a tag ruleset making releases
 immutable.
@@ -297,9 +302,9 @@ Required approvals are zero, deliberately, while there is one maintainer: a pers
 their own pull request, and a rule that blocks everything gets bypassed. The gate is the reviewer
 until there is a second person.
 
-The argument is not tidiness. Agent-assisted development multiplies whatever process exists, and
-for a layer other projects depend on, unreviewed throughput is a different risk class than it is
-for a single-consumer service.
+The reason is risk. Agent-assisted development multiplies whatever process exists, and for a
+layer that other projects depend on, unreviewed throughput is a higher risk than it is for a
+service with one consumer.
 
 ## What not to copy
 
@@ -310,6 +315,7 @@ knowledge as executable tests instead: `tests/lessons/` holds measured failures 
 if the lesson stops holding.
 
 **Do not carry a subsystem across on the strength of its description.** The skill-generation loop
-was measured before being dropped: 21 artifacts minted, one in demonstrable use, two of three
-generators never produced anything used, and nothing minted ever cleared promotion. `docs/decisions.md`
+was measured before being dropped: 21 artifacts generated, one in demonstrable use, two of three
+generators never produced anything used, and nothing generated ever passed promotion.
+`docs/decisions.md`
 D7 records the decision with the numbers, so it cannot be reopened with "you never measured it".
