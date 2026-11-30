@@ -52,10 +52,10 @@ says where a secret is kept is not taken for one, such as `${DB_PASSWORD}`, `$DB
 narrow on purpose, because a secret taken for a reference would be kept, so `$3cr3t-Pa55word`
 is still masked.
 
-Every name rule starts a name only where no name character comes before it, and scans it once.
-A rule that could start after every `-` took a minute on 4,500 characters of
-`password-password-…`, and this layer reads text a caller controls, such as tool output in a
-transcript.
+This layer reads text that a caller controls, such as tool output in a transcript, so a slow rule
+would be a regular-expression denial of service. The name rules run in time linear in the length
+of the text. Before 0.11.4 one of them took a minute on 4,500 characters of `password-password-…`,
+and a test now gives them 30,000 characters.
 
 A password in a URL is found by its place. In `postgres://app:…@db:5432/app` the part between
 the user's colon and the `@` is masked, and the user and the host stay. When every shape is
