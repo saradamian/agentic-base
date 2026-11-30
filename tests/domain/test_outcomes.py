@@ -141,7 +141,7 @@ def test_every_source_maps_onto_an_mlflow_source_type() -> None:
 
 def test_recording_an_outcome_without_naming_its_scorer_is_refused() -> None:
     with pytest.raises(ValueError, match="label_source"):
-        RunRecordCreate(tenant="hpml", code_revision="abc123", resolved=True)
+        RunRecordCreate(tenant="tenant-a", code_revision="abc123", resolved=True)
 
 
 def test_a_label_update_naming_no_scorer_is_refused() -> None:
@@ -163,7 +163,7 @@ def test_a_label_update_naming_its_scorer_is_accepted() -> None:
 
 def test_a_run_may_be_recorded_with_no_outcome_at_all() -> None:
     """Labelling later is legitimate. Labelling anonymously is not."""
-    payload = RunRecordCreate(tenant="hpml", code_revision="abc123")
+    payload = RunRecordCreate(tenant="tenant-a", code_revision="abc123")
     assert payload.resolved is None
     assert payload.label_source is LabelSource.UNLABELLED
 
@@ -171,7 +171,7 @@ def test_a_run_may_be_recorded_with_no_outcome_at_all() -> None:
 def test_a_failure_detail_on_a_completed_run_is_refused() -> None:
     with pytest.raises(ValueError, match="failure_kind"):
         RunRecordCreate(
-            tenant="hpml", code_revision="abc123", failure_kind="timeout@7200"
+            tenant="tenant-a", code_revision="abc123", failure_kind="timeout@7200"
         )
 
 
@@ -180,7 +180,7 @@ def test_tenant_and_code_revision_have_no_defaults() -> None:
     with pytest.raises(ValueError):
         RunRecordCreate(code_revision="abc123")
     with pytest.raises(ValueError):
-        RunRecordCreate(tenant="hpml")
+        RunRecordCreate(tenant="tenant-a")
 
 
 def test_a_benchmarks_own_grader_is_authoritative_and_citable() -> None:

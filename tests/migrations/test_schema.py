@@ -149,8 +149,8 @@ _CREATED = datetime(2026, 9, 1, 12, 0, tzinfo=UTC)
 # running 0.7.1's own `domain.integrity` against these values, not by this repository's copy of
 # the scheme, so a drift in the migration's frozen 0001 code fails here.
 _GOLDEN_0001 = (
-    "00379f29a4e9897eac4b8368e37b6bac7943c690fd9841b600013d060adc2ba6",
-    "ed351aa6b1ff7c7015be8c4fd4f16f31af9b9dc038b21bbdcc5898658e800643",
+    "dcf610084f1a9c05f75c9093e2a3e3aacb727393983eb1f0803b5d21426d42fe",
+    "43e1213828903bb0d0390e0e9330a032a3c94c3614dd39a3201ca1aafce78d38",
 )
 
 
@@ -164,7 +164,7 @@ def _run_row(run_id: str, item: str, **overrides) -> dict:
     row = {
         "run_id": run_id,
         "created_at": _CREATED,
-        "tenant": "hpml",
+        "tenant": "tenant-a",
         "item": item,
         "arm": "baseline",
         "arm_fingerprint": "",
@@ -238,7 +238,7 @@ def _a_0001_database(tmp_path, *, tamper: str | None = None) -> tuple[str, objec
         entry_hash = m._hash_0001(fields, previous)
         logged.append(
             {
-                "tenant": "hpml",
+                "tenant": "tenant-a",
                 "run_id": row["run_id"],
                 "event": "created",
                 "at": _CREATED,
@@ -291,7 +291,7 @@ def test_the_second_migration_rewrites_an_existing_log_and_drops_the_person_from
 
     engine = create_engine(url)
     with Session(engine) as session:
-        verdict = audit.verify(session, "hpml")
+        verdict = audit.verify(session, "tenant-a")
     with engine.connect() as connection:
         log = " ".join(
             str(row)
@@ -334,7 +334,7 @@ def test_a_value_written_later_into_a_field_the_entries_predate_is_found(
             "WHERE run_id = 'r1'"
         )
     with Session(engine) as session:
-        verdict = audit.verify(session, "hpml")
+        verdict = audit.verify(session, "tenant-a")
     engine.dispose()
 
     assert verdict.altered == ["r1"]
@@ -357,7 +357,7 @@ def test_the_upgrade_refuses_to_make_a_tampered_log_verify(
     with pytest.raises(RuntimeError, match=named) as refused:
         command.upgrade(config, "head")
 
-    assert "hpml" in str(refused.value)
+    assert "tenant-a" in str(refused.value)
     engine = create_engine(url)
     with engine.connect() as connection:
         (version,) = connection.exec_driver_sql(
@@ -380,7 +380,7 @@ def test_an_accepted_unverified_log_is_rewritten_and_the_chain_says_so(
     """An operator who has looked at the damage may proceed; the rewritten chain then records,
     in every migrated entry, that its history was re-anchored over a log that did not verify."""
     url, config = _a_0001_database(tmp_path, tamper="entry")
-    monkeypatch.setenv(_migration_0002().ACCEPT_UNVERIFIED, "hpml")
+    monkeypatch.setenv(_migration_0002().ACCEPT_UNVERIFIED, "tenant-a")
 
     command.upgrade(config, "head")
 

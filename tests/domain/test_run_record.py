@@ -4,7 +4,7 @@ from agentic_base.domain.run_record import LabelSource, RunRecord, RunStatus
 
 
 def _record(**kwargs) -> RunRecord:
-    return RunRecord(tenant="hpml", **kwargs)
+    return RunRecord(tenant="tenant-a", **kwargs)
 
 
 def test_an_unlabelled_run_is_not_citable() -> None:

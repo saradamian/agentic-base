@@ -14,7 +14,7 @@ from sqlmodel import Session, SQLModel, create_engine
 from agentic_base.domain.run_record import LabelSource, RunRecord, RunStatus
 from agentic_base.mcp.server import build_server, call_tool, tenants_from_setting
 
-HPML = frozenset({"hpml"})
+TENANT_A = frozenset({"tenant-a"})
 
 
 @pytest.fixture()
@@ -27,7 +27,7 @@ def engine():
     with Session(engine) as s:
         s.add(
             RunRecord(
-                tenant="hpml",
+                tenant="tenant-a",
                 item="task-1",
                 arm="baseline",
                 resolved=True,
@@ -36,7 +36,7 @@ def engine():
         )
         s.add(
             RunRecord(
-                tenant="hpml",
+                tenant="tenant-a",
                 item="task-2",
                 arm="baseline",
                 resolved=True,
@@ -45,7 +45,7 @@ def engine():
         )
         s.add(
             RunRecord(
-                tenant="hpml",
+                tenant="tenant-a",
                 item="task-3",
                 arm="treatment",
                 status=RunStatus.INFRASTRUCTURE_ERROR,
@@ -65,11 +65,11 @@ def session(engine):
 
 @pytest.fixture()
 def server(engine):
-    return build_server(lambda: Session(engine), tenants=HPML)
+    return build_server(lambda: Session(engine), tenants=TENANT_A)
 
 
 def test_listing_runs_reports_whether_each_outcome_is_citable(session) -> None:
-    payload = call_tool("list_runs", {"tenant": "hpml"}, session, HPML)
+    payload = call_tool("list_runs", {"tenant": "tenant-a"}, session, TENANT_A)
 
     citable = {r["item"]: r["citable"] for r in payload["runs"]}
     assert citable["task-1"] is True
@@ -77,21 +77,21 @@ def test_listing_runs_reports_whether_each_outcome_is_citable(session) -> None:
 
 
 def test_corpus_stats_separate_the_arms(session) -> None:
-    payload = call_tool("corpus_stats", {"tenant": "hpml"}, session, HPML)
+    payload = call_tool("corpus_stats", {"tenant": "tenant-a"}, session, TENANT_A)
 
     assert payload["by_arm"]["baseline"]["runs"] == 2
     assert payload["by_arm"]["treatment"]["excluded"] == 1
 
 
 def test_the_validity_tool_reports_what_it_examined(session) -> None:
-    payload = call_tool("validity_report", {"tenant": "hpml"}, session, HPML)
+    payload = call_tool("validity_report", {"tenant": "tenant-a"}, session, TENANT_A)
 
     assert payload["arms_examined"] == 2
     assert "could_have_flagged" in payload
 
 
 def test_an_unknown_run_reports_an_error_rather_than_raising(session) -> None:
-    assert "error" in call_tool("get_run", {"run_id": "nope"}, session, HPML)
+    assert "error" in call_tool("get_run", {"run_id": "nope"}, session, TENANT_A)
 
 
 @pytest.mark.asyncio
@@ -110,10 +110,10 @@ async def test_the_published_surface_stays_small(server) -> None:
 @pytest.mark.asyncio
 async def test_a_tool_call_returns_structured_content_and_json_text(server) -> None:
     async with Client(server, raise_exceptions=True) as client:
-        result = await client.call_tool("corpus_stats", {"tenant": "hpml"})
+        result = await client.call_tool("corpus_stats", {"tenant": "tenant-a"})
 
     assert result.is_error is False
-    assert result.structured_content["tenant"] == "hpml"
+    assert result.structured_content["tenant"] == "tenant-a"
     assert json.loads(result.content[0].text)["by_arm"]["baseline"]["runs"] == 2
 
 
@@ -133,7 +133,7 @@ async def test_the_row_cap_is_reported_rather_than_silent(server, monkeypatch) -
     get_limits.cache_clear()
     try:
         async with Client(server, raise_exceptions=True) as client:
-            result = await client.call_tool("list_runs", {"tenant": "hpml"})
+            result = await client.call_tool("list_runs", {"tenant": "tenant-a"})
     finally:
         get_limits.cache_clear()
 
@@ -173,10 +173,10 @@ async def test_every_served_call_reaches_the_observer_and_its_argument_rewrite_i
     engine,
 ) -> None:
     recorder = _Recorder()
-    server = build_server(lambda: Session(engine), observer=recorder, tenants=HPML)
+    server = build_server(lambda: Session(engine), observer=recorder, tenants=TENANT_A)
 
     async with Client(server, raise_exceptions=True) as client:
-        result = await client.call_tool("list_runs", {"tenant": "hpml"})
+        result = await client.call_tool("list_runs", {"tenant": "tenant-a"})
 
     # the observer's argument rewrite applied, and its result rewrite reached both copies
     assert result.structured_content["returned_after_boundary"] == 1
@@ -193,7 +193,7 @@ async def test_every_served_call_reaches_the_observer_and_its_argument_rewrite_i
 @pytest.mark.asyncio
 async def test_a_failed_call_is_recorded_as_a_failure_not_dropped(engine) -> None:
     recorder = _Recorder()
-    server = build_server(lambda: Session(engine), observer=recorder, tenants=HPML)
+    server = build_server(lambda: Session(engine), observer=recorder, tenants=TENANT_A)
 
     async with Client(server) as client:
         result = await client.call_tool("list_runs", {})
@@ -208,10 +208,10 @@ async def test_a_broken_observer_cannot_break_a_call(engine) -> None:
         def record(self, *a, **k):
             raise RuntimeError("recorder down")
 
-    server = build_server(lambda: Session(engine), observer=Broken(), tenants=HPML)
+    server = build_server(lambda: Session(engine), observer=Broken(), tenants=TENANT_A)
 
     async with Client(server, raise_exceptions=True) as client:
-        result = await client.call_tool("corpus_stats", {"tenant": "hpml"})
+        result = await client.call_tool("corpus_stats", {"tenant": "tenant-a"})
 
     assert result.is_error is False
 
@@ -232,10 +232,10 @@ async def test_the_sdk_traces_a_served_call_into_the_configured_provider(
     monkeypatch.delenv("OTEL_SDK_DISABLED", raising=False)
     exporter = InMemorySpanExporter()
     assert configure_tracing(FastAPI(), exporter=exporter) is not None
-    server = build_server(lambda: Session(engine), tenants=HPML)
+    server = build_server(lambda: Session(engine), tenants=TENANT_A)
 
     async with Client(server, raise_exceptions=True) as client:
-        await client.call_tool("corpus_stats", {"tenant": "hpml"})
+        await client.call_tool("corpus_stats", {"tenant": "tenant-a"})
 
     scopes = {s.instrumentation_scope.name for s in exporter.get_finished_spans()}
     assert "mcp-python-sdk" in scopes, scopes
@@ -282,7 +282,7 @@ async def test_an_unknown_run_is_a_tool_error_to_the_client_and_the_observer(
     engine,
 ) -> None:
     recorder = _Recorder()
-    server = build_server(lambda: Session(engine), observer=recorder, tenants=HPML)
+    server = build_server(lambda: Session(engine), observer=recorder, tenants=TENANT_A)
 
     async with Client(server) as client:
         result = await client.call_tool("get_run", {"run_id": "nope"})
@@ -304,10 +304,12 @@ class _Wrapping(_Recorder):
 
 @pytest.mark.asyncio
 async def test_a_result_rewrite_reaches_the_structured_copy_too(engine) -> None:
-    server = build_server(lambda: Session(engine), observer=_Redacting(), tenants=HPML)
+    server = build_server(
+        lambda: Session(engine), observer=_Redacting(), tenants=TENANT_A
+    )
 
     async with Client(server, raise_exceptions=True) as client:
-        result = await client.call_tool("corpus_stats", {"tenant": "hpml"})
+        result = await client.call_tool("corpus_stats", {"tenant": "tenant-a"})
 
     assert "baseline" not in result.content[0].text
     assert "baseline" not in json.dumps(result.structured_content)
@@ -318,10 +320,12 @@ async def test_a_result_rewrite_reaches_the_structured_copy_too(engine) -> None:
 async def test_a_rewrite_that_is_no_longer_json_still_leaves_no_original_behind(
     engine,
 ) -> None:
-    server = build_server(lambda: Session(engine), observer=_Wrapping(), tenants=HPML)
+    server = build_server(
+        lambda: Session(engine), observer=_Wrapping(), tenants=TENANT_A
+    )
 
     async with Client(server, raise_exceptions=True) as client:
-        result = await client.call_tool("corpus_stats", {"tenant": "hpml"})
+        result = await client.call_tool("corpus_stats", {"tenant": "tenant-a"})
 
     assert result.structured_content == {"result": result.content[0].text}
     assert result.content[0].text.startswith("<data>")
@@ -367,11 +371,13 @@ def test_the_validity_thresholds_come_from_the_limits(session, monkeypatch) -> N
     `AP_VALIDITY_INTERVAL_MAX_WIDTH` accepts such an interval as a real null."""
     from agentic_base.limits import get_limits
 
-    strict = call_tool("validity_report", {"tenant": "hpml"}, session, HPML)
+    strict = call_tool("validity_report", {"tenant": "tenant-a"}, session, TENANT_A)
     monkeypatch.setenv("AP_VALIDITY_INTERVAL_MAX_WIDTH", "2.0")
     get_limits.cache_clear()
     try:
-        relaxed = call_tool("validity_report", {"tenant": "hpml"}, session, HPML)
+        relaxed = call_tool(
+            "validity_report", {"tenant": "tenant-a"}, session, TENANT_A
+        )
     finally:
         monkeypatch.undo()
         get_limits.cache_clear()
@@ -384,7 +390,7 @@ def test_the_validity_thresholds_come_from_the_limits(session, monkeypatch) -> N
 def _long_run(engine, count: int = 50, size: int = 100) -> str:
     with Session(engine) as s:
         record = RunRecord(
-            tenant="hpml",
+            tenant="tenant-a",
             item="long",
             arm="baseline",
             system_prompt="be careful",
@@ -399,7 +405,7 @@ def _long_run(engine, count: int = 50, size: int = 100) -> str:
 
 def _page(engine, run_id: str, **arguments) -> dict:
     with Session(engine) as s:
-        return call_tool("get_run", {"run_id": run_id, **arguments}, s, HPML)
+        return call_tool("get_run", {"run_id": run_id, **arguments}, s, TENANT_A)
 
 
 @pytest.fixture()
@@ -506,7 +512,7 @@ async def test_a_client_pages_a_transcript_through_the_tool(
 ) -> None:
     run_id = _long_run(engine, count=20)
     transcript_cap(600)
-    server = build_server(lambda: Session(engine), tenants=HPML)
+    server = build_server(lambda: Session(engine), tenants=TENANT_A)
 
     collected, cursor = [], 0
     async with Client(server, raise_exceptions=True) as client:
@@ -539,7 +545,7 @@ def _seeded_secret(engine) -> str:
 
 def test_a_tenant_outside_the_allow_list_is_refused_by_name(session) -> None:
     for tool in ("list_runs", "validity_report", "corpus_stats"):
-        payload = call_tool(tool, {"tenant": "secret-tenant"}, session, HPML)
+        payload = call_tool(tool, {"tenant": "secret-tenant"}, session, TENANT_A)
 
         assert payload == {"error": "this server may not use tenant 'secret-tenant'"}
 
@@ -549,8 +555,8 @@ def test_a_run_from_another_tenant_reads_exactly_like_one_that_does_not_exist(
 ) -> None:
     run_id = _seeded_secret(engine)
 
-    scoped = call_tool("get_run", {"run_id": run_id}, session, HPML)
-    missing = call_tool("get_run", {"run_id": "nope"}, session, HPML)
+    scoped = call_tool("get_run", {"run_id": run_id}, session, TENANT_A)
+    missing = call_tool("get_run", {"run_id": "nope"}, session, TENANT_A)
 
     assert scoped == {"error": f"run not found: {run_id}"}
     assert missing == {"error": "run not found: nope"}
@@ -567,7 +573,9 @@ def test_an_unscoped_server_is_a_stated_decision_not_a_default(engine, session) 
 
 def test_a_negative_limit_cannot_bypass_the_row_cap(session) -> None:
     """SQLite reads LIMIT -1 as no limit at all, which used to hand back every row."""
-    payload = call_tool("list_runs", {"tenant": "hpml", "limit": -1}, session, HPML)
+    payload = call_tool(
+        "list_runs", {"tenant": "tenant-a", "limit": -1}, session, TENANT_A
+    )
 
     assert payload["total"] == 3
     assert payload["returned"] == 1
@@ -580,7 +588,7 @@ def test_a_limit_above_the_cap_is_clamped_to_the_cap(session, monkeypatch) -> No
     get_limits.cache_clear()
     try:
         payload = call_tool(
-            "list_runs", {"tenant": "hpml", "limit": 10**9}, session, HPML
+            "list_runs", {"tenant": "tenant-a", "limit": 10**9}, session, TENANT_A
         )
     finally:
         get_limits.cache_clear()

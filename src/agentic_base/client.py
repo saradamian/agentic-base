@@ -9,7 +9,7 @@ resulted from making provenance optional.
 
 Usage:
 
-    recorder = RunRecorder("https://agentic-base.example.org", tenant="hpml",
+    recorder = RunRecorder("https://agentic-base.example.org", tenant="tenant-a",
                            code_revision=git_sha(), token=os.environ["AGENTIC_BASE_TOKEN"])
 
     with recorder.run(item="issue-4312", arm="baseline") as run:

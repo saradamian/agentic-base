@@ -44,9 +44,9 @@ def test_migrating_consumers_can_ask_for_the_private_name_as_well() -> None:
 
 def test_an_attribute_with_no_standard_name_passes_through_unchanged() -> None:
     """Nothing is discarded for lacking a standard equivalent."""
-    out = c.standard_attributes("tool", {"tenant": "hpml"})
+    out = c.standard_attributes("tool", {"tenant": "tenant-a"})
 
-    assert out["tenant"] == "hpml"
+    assert out["tenant"] == "tenant-a"
 
 
 def test_token_counts_reach_both_vocabularies() -> None:

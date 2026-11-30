@@ -10,7 +10,7 @@ from agentic_base.domain.run_record import RunStatus
 def test_a_recorder_without_a_code_revision_is_refused_at_construction() -> None:
     """Refusing here is better than refusing at the first record, which is often in production."""
     with pytest.raises(ValueError, match="code_revision is required"):
-        RunRecorder("http://localhost", tenant="hpml", code_revision="")
+        RunRecorder("http://localhost", tenant="tenant-a", code_revision="")
 
 
 def test_a_recorder_without_a_tenant_is_refused() -> None:
@@ -28,7 +28,7 @@ def test_git_revision_returns_empty_outside_a_checkout_instead_of_raising(
 def test_a_failing_run_is_still_recorded_and_marked_failed(monkeypatch) -> None:
     """A run that crashed is a measurement. Losing it biases whatever it was part of."""
     recorded: list[PendingRun] = []
-    recorder = RunRecorder("http://localhost", tenant="hpml", code_revision="abc")
+    recorder = RunRecorder("http://localhost", tenant="tenant-a", code_revision="abc")
 
     def _capture(pending: PendingRun) -> str:
         recorded.append(pending)
@@ -47,7 +47,7 @@ def test_a_failing_run_is_still_recorded_and_marked_failed(monkeypatch) -> None:
 
 def test_a_successful_run_records_its_duration(monkeypatch) -> None:
     recorded: list[PendingRun] = []
-    recorder = RunRecorder("http://localhost", tenant="hpml", code_revision="abc")
+    recorder = RunRecorder("http://localhost", tenant="tenant-a", code_revision="abc")
 
     def _capture(pending: PendingRun) -> str:
         recorded.append(pending)
@@ -160,7 +160,7 @@ def test_a_failed_recording_does_not_replace_the_agents_own_exception(
 ) -> None:
     """The service being down while the agent crashed used to show up as the service's error,
     with the agent's traceback gone."""
-    recorder = RunRecorder("http://localhost", tenant="hpml", code_revision="abc")
+    recorder = RunRecorder("http://localhost", tenant="tenant-a", code_revision="abc")
 
     def _refuse(pending: PendingRun) -> str:
         raise ConnectionError("service unreachable")
@@ -177,7 +177,7 @@ def test_a_failed_recording_does_not_replace_the_agents_own_exception(
 
 
 def test_a_failed_recording_of_a_successful_run_is_raised(monkeypatch) -> None:
-    recorder = RunRecorder("http://localhost", tenant="hpml", code_revision="abc")
+    recorder = RunRecorder("http://localhost", tenant="tenant-a", code_revision="abc")
     monkeypatch.setattr(
         recorder,
         "record",
