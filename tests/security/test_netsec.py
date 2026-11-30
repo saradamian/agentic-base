@@ -31,6 +31,37 @@ def test_private_link_local_and_metadata_addresses_are_refused(host: str) -> Non
     assert not netsec.is_url_safe(f"http://{host}/")[0]
 
 
+@pytest.mark.parametrize(
+    "host",
+    ["100.64.0.0", "100.100.100.200", "100.127.255.255", "[fec0::1]", "[feff::1]"],
+)
+def test_an_address_that_is_not_globally_routable_is_refused(host: str) -> None:
+    """Shared address space (RFC 6598) holds a cloud metadata service and carrier-grade NAT.
+    IPv6 site-local is deprecated, and Python still counts it as global."""
+    ok, reason = netsec.is_url_safe(f"http://{host}/")
+
+    assert not ok
+    assert "disallowed address" in reason
+
+
+@pytest.mark.parametrize(
+    "host", ["93.184.216.34", "1.2.3.4", "[2606:4700::1111]", "[2001:4860:4860::8888]"]
+)
+def test_a_globally_routable_address_is_allowed(host: str) -> None:
+    assert netsec.is_url_safe(f"https://{host}/")[0]
+
+
+def test_a_name_resolving_into_shared_address_space_is_refused(monkeypatch) -> None:
+    monkeypatch.setattr(
+        netsec, "resolve", lambda host: [ipaddress.ip_address("100.100.100.200")]
+    )
+
+    ok, reason = netsec.is_url_safe("https://metadata.example.com/")
+
+    assert not ok
+    assert "disallowed address" in reason
+
+
 def test_a_non_http_scheme_is_refused() -> None:
     ok, reason = netsec.is_url_safe("file:///etc/passwd")
 

@@ -41,7 +41,11 @@ class URLSafetyError(Exception):
 
 
 def is_disallowed_ip(ip: IpAddress) -> bool:
-    """Addresses no outbound agent request may reach."""
+    """Whether *ip* is an address that no outbound agent request may reach.
+
+    Every address that is not globally routable is refused. So is the IPv6 site-local range,
+    fec0::/10: RFC 3879 deprecated it, and Python still counts it as global.
+    """
     return (
         ip.is_private
         or ip.is_loopback
@@ -49,6 +53,8 @@ def is_disallowed_ip(ip: IpAddress) -> bool:
         or ip.is_reserved
         or ip.is_multicast
         or ip.is_unspecified
+        or not ip.is_global
+        or (isinstance(ip, ipaddress.IPv6Address) and ip.is_site_local)
     )
 
 
