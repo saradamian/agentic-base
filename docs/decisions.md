@@ -1,7 +1,9 @@
 # Decisions
 
-Short records of choices that are cheap to make now and expensive to reverse. Each one is here
-because getting it wrong in a previous project cost something specific.
+This page keeps short records of choices that are cheap to make now and expensive to reverse.
+Each one is here because getting it wrong in a previous project cost something specific. That
+project is agentic-env, the agent runtime this repository came out of, and the decisions below
+call it the predecessor project.
 
 ## D1: Identical capability, identical tool name
 
@@ -22,7 +24,7 @@ A component that receives the name of a configuration and looks it up downstream
 differently from the caller, and nothing will look inconsistent anywhere you can read.
 
 In the predecessor project an experimental arm labelled as having a behaviour disabled ran with it
-enabled for an entire era, because the caller passed a preset's name and the component below
+enabled for a whole campaign, because the caller passed a preset's name and the component below
 re-resolved that name to the stock preset. One published contrast was invalidated. Since then
 every component receives the resolved object and never a name.
 
@@ -36,8 +38,9 @@ never folded into either of the others.
 
 `ValidityReport.could_have_flagged`, `ChainVerdict.could_have_failed`, `Epoch.UNKNOWN` and
 `ResultState.CORRUPT` are all the same decision, and so is the service answering 503 when no
-redaction detector could run instead of writing the transcript as if one had. A probe whose failure returns zero manufactures a
-plausible answer out of a measurement failure, and the caller cannot tell it from the real thing.
+redaction detector could run instead of writing the transcript as if one had. A probe whose
+failure returns zero manufactures a plausible answer out of a measurement failure, and the caller
+cannot tell it from the real thing.
 
 ## D4: Report the denominator
 
@@ -55,11 +58,11 @@ Optional provenance is never supplied. People leave it out while they get one th
 with no bad intent, and it stays out.
 
 So `tenant` and `code_revision` have no default, and an outcome cannot be recorded without naming
-the scorer that produced it. In the project this came from, 33 trace stores held 10,920 recorded
+the scorer that produced it. In the predecessor project, 33 trace stores held 10,920 recorded
 outcomes: 6,178 attributed to a convenience checker, 4,742 with no scorer at all, and none
 attributed to the authoritative one. A scorer cannot be assigned to a verdict afterwards.
 
-## D6: A detector keys on the artifact, not on a description of it
+## D6: A detector looks for the artifact and ignores descriptions of it
 
 A check that looks for a marker string will match any text that describes the marker, including
 the system's own documentation of itself.
@@ -72,8 +75,7 @@ one prompt.
 
 ## D7: No memory, skill or experience subsystem
 
-There is no memory, skill or experience subsystem here, and the reason is not that it does not
-matter.
+There is no memory, skill or experience subsystem here, even though the mechanism matters.
 
 In the predecessor project those subsystems were measured. A tree search ran with its evaluator
 defaulting to off for an entire campaign, so it was not searching. A retrieval layer normalised
@@ -89,9 +91,9 @@ mistake that produced the campaign above.
 
 ## D8: The library half is importable by its consumers, and that fixes its floor and its dependencies
 
-This repository is two things. A service that runs on the platform, and a library that other
-people import. The second is the whole point of the layer: code is supposed to leave `agentic-env`
-and land here, which only works if `agentic-env` can import what lands.
+This repository is two things: a service that runs on the platform, and a library that other
+people import. The second is the whole point of the layer. Code is supposed to move from
+`agentic-env` to here, and that only works if `agentic-env` can import what moves.
 
 On the day this was checked, it could not. The package declared Python 3.14 against a consumer
 whose floor is 3.10, so the import would have failed outright on the workstation where its cells
@@ -104,20 +106,20 @@ So the split is explicit. The library half takes pydantic, pydantic-settings, ht
 and nothing else. The service half is an optional extra. The declared Python floor stays at or
 below the consumer's: 3.11 since 0.11.0, against `agentic-env`'s 3.13.
 
-Two consequences worth stating, because they are the parts that get undone later.
+Two consequences are worth stating, because they are the parts that get undone later.
 
 The rules are functions over a structural protocol, so they run on any record with the right
-fields. A consumer keeps its own record type and still gets `is_citable`, `is_excluded` and `exclusion_channel`. If applying the
-discipline required adopting the storage, the discipline would not travel, and a base layer whose
-contribution does not travel is a second copy of the thing it meant to replace.
+fields. A consumer keeps its own record type and still gets `is_citable`, `is_excluded` and
+`exclusion_channel`. If applying the discipline required adopting the storage, the discipline
+would not travel to other projects.
 
-And the portable surface is a list in `tests/test_portable_surface.py`, where a test reads it.
+The portable surface is a list in `tests/test_portable_surface.py`, where a test reads it.
 The test checks that every portable module parses under the consumer's grammar, uses no
 runtime name newer than the floor, and loads no service dependency when imported, that the
 declared floor still admits the consumer, and that the linter targets that floor.
-The import check runs in a fresh interpreter on purpose: in-process it would pass whenever an
-earlier test had already imported SQLModel, which is an absence the check could not have
-contradicted. Each of the five was verified to fail when broken.
+The import check runs in a fresh interpreter on purpose. In-process, it would pass whenever an
+earlier test had already imported SQLModel, so it could not fail. Each of the five checks was
+verified to fail when broken.
 
 ## D9: Spend requiredness where the information is unrecoverable
 
@@ -132,7 +134,7 @@ is the whole rule, and it decides cases that would otherwise be argued one at a 
 | `tenant` | yes. Reconstructible from model, paths and timestamps | no |
 | `created_at` | yes. It has a default | no |
 
-The rule arrived by disagreement, which is worth recording because it is why it is trusted. A
+The rule came out of a disagreement, and that is why it is trusted. A
 review argued that requiring `tenant` is multi-user infrastructure for one and a half single-user
 consumers, and that the field would hold the same constant string forever: a required field
 carrying no information, which is the failure the scorer rule exists to prevent, one field over.
@@ -143,22 +145,23 @@ A second argument was available and is deliberately not used: the declared desti
 multitenant facility, so the constant string is expected to stop being constant. This repository
 distrusts arguments from a future deployment. The asymmetry above carries the decision.
 
-What this buys is that the next field does not need a debate. Ask whether the information can be
+So the next field needs no debate. Ask whether the information can be
 reconstructed from what will still exist. If it cannot, refuse the write without it.
 
 ## D10: No block lives in this repository
 
-This repository is the contracts layer. The capability blocks an agent calls, hpc, inference,
-knowledge, data, stacks, artifacts, forge, execution, web, channels, workspace, are each their
-own package with the owner of the system behind them. They import this repository. Nothing here
-imports them.
+This repository is the contracts layer. The capability blocks that an agent calls (hpc,
+inference, knowledge, data, stacks, artifacts, forge, execution, web, channels, workspace) are
+each their own package, with the owner of the system behind them. They import this repository.
+Nothing here imports them.
 
 The rule exists because the alternative was tried. Eight modules were rewritten into this
 repository from agentic-env in its first week, smaller and in some cases worse, and a scheduler
 client was the next candidate. A base that contains a block cannot be imported by the block, the
 block's owner has no repository to own, and the base grows until it is a second copy of the
-thing it was meant to replace. The boundaries page (now archived, `archive/docs/architecture/boundaries.md`) said this repository must not
-submit jobs; that is this decision applied to the first block.
+thing it was meant to replace. The boundaries page, now archived as
+`archive/docs/architecture/boundaries.md`, said that this repository must not submit jobs. That
+was this decision applied to the first block.
 
 ## D11: A gap without a solution still gets a field
 
@@ -171,7 +174,7 @@ The alternative, adding the field when the solution arrives, loses the one thing
 needs: which runs predate the solution. A corpus where every old row is indistinguishable from a
 row the solution processed cannot be audited, and a solution with nowhere to write gets built
 with its own store, one hop from the record it describes. D5 and D9 decide when a field is
-required; this decides that it exists.
+required. This decision makes sure that it exists.
 
 ## D12: A served tool call is recorded unless someone turns it off
 
@@ -183,14 +186,14 @@ The people who need the record are rarely the people who configure the client. T
 agent worked for, a maintainer finding out why a tool keeps failing, an incident responder: none
 of them edits the `env` block of an MCP client. Until 0.9.0 recording had to be switched on. When
 we first went to read the calls of the servers built on this library, no server had it on, so
-there was nothing to read. A record that has to be switched on is missing on the day someone
-asks for it.
+there was nothing to read.
 
 The default stays local and private. It writes one file a month, readable by its owner only. It
-deletes a month `call_log_retention_days` after the month ends, 183 days unless set otherwise. No
+deletes each monthly file `call_log_retention_days` after the month ends: 183 days unless set
+otherwise. No
 law makes 183 days a floor for this log. The AI Act's six-month log duty covers providers and
 deployers of high-risk systems, and a log of tool arguments may need less under the GDPR. A line
 keeps the arguments and the length of the result. It does not keep the result. Since 0.11.1 the
-pattern layer replaces credentials and the identifiers it knows before a line is written; it
-does not find names, so a server whose arguments carry people's names redacts them in its own
+pattern layer replaces credentials and the identifiers it knows before a line is written. It does
+not find names, so a server whose arguments carry people's names must redact them in its own
 observer. A shared deployment points `AP_CALL_LOG` at its own place or turns it off.
