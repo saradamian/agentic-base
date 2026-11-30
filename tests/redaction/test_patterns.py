@@ -214,7 +214,7 @@ def test_a_generated_key_is_long_with_letters_and_digits_from_one_alphabet(
 
 
 def test_the_gateway_key_shape_has_six_groups() -> None:
-    """agentic-env's corpus scanner had one UUID group too few and matched no real key."""
+    """A scanner with one UUID group too few matched no real key."""
     five_groups = "aaaa0000bbbb-0123abcd-0aec-4df0-0123456789ab"
 
     assert _redact(f"key {_GATEWAY_KEY}") == "key <CREDENTIAL>"

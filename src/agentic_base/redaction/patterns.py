@@ -105,7 +105,7 @@ _REFERENCE_PREFIXES = ("env", "file", "json", "header", "cookie")
 
 
 def is_a_reference(value: str) -> bool:
-    """Whether *value* says where a secret is found rather than being one.
+    """Whether *value* names the place where a secret is kept, and is not the secret itself.
 
     `${DB_PASSWORD}` and `{env:DB_PASSWORD}` are expanded later, `json:token` names a field,
     and `<password>` or `<CREDENTIAL>` is a placeholder or a value already redacted. A password
@@ -126,11 +126,11 @@ def is_a_reference(value: str) -> bool:
 def looks_generated(value: str) -> bool:
     """Whether *value* has the shape of a generated key: long, one alphabet, letters and digits.
 
-    Applied where the name alone is weak evidence. A name with more after its secret word, such
-    as `secret_key_base`, is a secret, but so is the start of `token_type: bearer` and
-    `password_min_length: 12`. Sixteen characters or more from the alphabets of hex, base64 and
-    base64url, with at least one letter and one digit, keeps the first and leaves the others,
-    and leaves a timestamp, which has no letter or has a colon.
+    Applied where the name alone is weak evidence: a name where the secret word is not last.
+    `secret_key_base` is such a name and holds a secret, but so are `token_type: bearer` and
+    `password_min_length: 12`, which do not. Sixteen characters or more from the alphabets of
+    hex, base64 and base64url, with at least one letter and one digit, keeps the first and
+    leaves the others, and leaves a timestamp, which has no letter or has a colon.
     """
     return (
         len(value) >= 16
@@ -164,7 +164,6 @@ _CREDENTIAL_PATTERNS = (
     r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----"
     r"(?:[\s\S]*?-----END (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----|[^\n]*)",
     # An API key in the shape a model-serving gateway issues: twelve hex, then a full UUID.
-    # agentic-env's corpus scanner had one UUID group too few and matched no real key.
     r"\b[0-9a-f]{12}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
 )
 
@@ -177,8 +176,8 @@ _SECRET_WORD = (
 #: `aws_secret_access_key = `. The name may carry a prefix; it must end in one of these words.
 _SECRET_NAME = r"(?i)\b[\w-]*?" + _SECRET_WORD + r"[\"']?\s*[:=]\s*"
 
-#: The same words with more of the name after them: `secret_key_base: `, `TOKEN_VALUE=`. The
-#: part after the word starts with `_` or `-`, so `max_tokens: ` is not one.
+#: The same words where the secret word is not last: `secret_key_base: `, `TOKEN_VALUE=`. The
+#: rest of the name starts with `_` or `-`, so `max_tokens: ` is not one.
 _SECRET_NAME_THEN_MORE = (
     r"(?i)\b[\w-]*?" + _SECRET_WORD + r"[_-][\w-]*?[\"']?\s*[:=]\s*"
 )
@@ -213,7 +212,7 @@ _RULES: tuple[_Rule, ...] = (
         could_not_be_code,
         group=1,
     ),
-    # Where the name goes on after its secret word, the value must look generated as well: the
+    # Where the secret word is not last in the name, the value must look generated as well: the
     # same names cover `token_type: bearer` and `password_min_length: 12`.
     *(
         _Rule(
