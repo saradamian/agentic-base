@@ -90,11 +90,15 @@ def could_not_be_code(value: str) -> bool:
     """Whether a bare value after a secret's name can be taken for the secret.
 
     An agent reads source, and `token = self.token` or `password=password` is code, not a leak.
-    A value counts when it has no brackets, is not a reference (`$NAME`, `json:token`), and has
-    a digit or a character no identifier has. A bare secret that is one lowercase word is
-    missed; quoted, it is not.
+    A value counts when it has no brackets, does not start with `$`, is not a reference such as
+    `json:token`, and has a digit or a character no identifier has. A bare secret that is one
+    lowercase word is missed; quoted, it is not.
     """
-    if any(c in value for c in "()[]{}") or is_a_reference(value):
+    if (
+        value.startswith("$")
+        or any(c in value for c in "()[]{}")
+        or is_a_reference(value)
+    ):
         return False
     return any(c.isdigit() or not (c.isalnum() or c in "._-") for c in value)
 
@@ -107,13 +111,28 @@ _REFERENCE_PREFIXES = ("env", "file", "json", "header", "cookie")
 def is_a_reference(value: str) -> bool:
     """Whether *value* names the place where a secret is kept, and is not the secret itself.
 
-    `${DB_PASSWORD}` and `{env:DB_PASSWORD}` are expanded later, `json:token` names a field,
-    and `<password>` or `<CREDENTIAL>` is a placeholder or a value already redacted. A password
-    that happens to have one of these shapes is missed; none of them is the shape a generated
-    secret has.
+    `${DB_PASSWORD}`, `$DB_PASSWORD` and `{env:DB_PASSWORD}` are expanded later, `json:token`
+    names a field, and `<password>` or `<CREDENTIAL>` is a placeholder or a value already
+    redacted. The shapes are narrow because the two mistakes cost different things: a reference
+    taken for a secret is masked and loses nothing, but a secret taken for a reference is kept.
+    So `$3cr3t-Pa55word` and `<k7Qm2pXz9LwR4tYb>` are not references.
     """
-    if value.startswith("$") or (value[:1], value[-1:]) in (("{", "}"), ("<", ">")):
+    if value.startswith("${") and value.endswith("}"):
         return True
+    if value.startswith("$"):
+        name = value[1:]
+        return name.isascii() and name.isidentifier() and name == name.upper()
+    if value.startswith("{") and value.endswith("}"):
+        return _has_a_reference_prefix(value[1:-1])
+    if value.startswith("<") and value.endswith(">"):
+        inner = value[1:-1]
+        return bool(inner) and all(
+            c.isascii() and (c.isalpha() or c in "_- ") for c in inner
+        )
+    return _has_a_reference_prefix(value)
+
+
+def _has_a_reference_prefix(value: str) -> bool:
     prefix, colon, rest = value.partition(":")
     return (
         bool(colon)
@@ -172,14 +191,24 @@ _SECRET_WORD = (
     r"|auth[_-]?token|token)"
 )
 
+# A name starts only where no name character comes before it, and a scan that cannot be followed
+# by what comes next does not give back characters (`(?>…)`, `*+`, Python 3.11). Starting after
+# every `-` made these rules quadratic on a long dashed run, and cubic with two lazy scans: 4,500
+# characters of `password-password-…` took a minute.
+
 #: The name of a secret and its separator: `password=`, `PGPASSWORD=`, `"api_key": `,
 #: `aws_secret_access_key = `. The name may carry a prefix; it must end in one of these words.
-_SECRET_NAME = r"(?i)\b[\w-]*?" + _SECRET_WORD + r"[\"']?\s*[:=]\s*"
+#: The lookahead checks first that a separator follows the name at all.
+_SECRET_NAME = (
+    r"(?i)(?<![\w-])(?=[\w-]*+[\"']?\s*[:=])[\w-]*?"
+    + _SECRET_WORD
+    + r"[\"']?\s*[:=]\s*"
+)
 
 #: The same words where the secret word is not last: `secret_key_base: `, `TOKEN_VALUE=`. The
 #: rest of the name starts with `_` or `-`, so `max_tokens: ` is not one.
 _SECRET_NAME_THEN_MORE = (
-    r"(?i)\b[\w-]*?" + _SECRET_WORD + r"[_-][\w-]*?[\"']?\s*[:=]\s*"
+    r"(?i)(?<![\w-])(?>[\w-]*?" + _SECRET_WORD + r"[_-][\w-]*+)[\"']?\s*[:=]\s*"
 )
 
 #: The password in a URL's userinfo, `postgres://app:PASSWORD@db:5432/app`, without the user
@@ -187,7 +216,7 @@ _SECRET_NAME_THEN_MORE = (
 #: email address's shape, and the merged span takes the host too. The password runs to the last
 #: `@` before the path, because a password written with an unescaped `@` must not leave its tail
 #: behind.
-_URL_PASSWORD = r"\b[A-Za-z][A-Za-z0-9+.-]*://[^\s:/?#@]*:([^\s/?#]+)@(?=[^\s/?#@])"
+_URL_PASSWORD = r"(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*+://[^\s:/?#@]*:([^\s/?#]+)@(?=[^\s/?#@])"
 
 _RULES: tuple[_Rule, ...] = (
     *(_Rule(CREDENTIAL, re.compile(p)) for p in _CREDENTIAL_PATTERNS),

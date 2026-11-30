@@ -47,8 +47,15 @@ a bare secret that is one lowercase word without a digit is the case this misses
 the secret word is not last, such as `secret_key_base`, is not enough on its own, because the
 same names cover `token_type: bearer` and `password_min_length: 12`. Its value must also look
 generated: sixteen characters or more of hex or base64, with letters and digits. A value that
-says where a secret is kept is not taken for one, such as `${DB_PASSWORD}`, `{env:API_KEY}`,
-`json:token` or a placeholder in angle brackets.
+says where a secret is kept is not taken for one, such as `${DB_PASSWORD}`, `$DB_PASSWORD`,
+`{env:API_KEY}`, `json:token` or a placeholder in angle brackets with no digit. These shapes are
+narrow on purpose, because a secret taken for a reference would be kept, so `$3cr3t-Pa55word`
+is still masked.
+
+Every name rule starts a name only where no name character comes before it, and scans it once.
+A rule that could start after every `-` took a minute on 4,500 characters of
+`password-password-…`, and this layer reads text a caller controls, such as tool output in a
+transcript.
 
 A password in a URL is found by its place. In `postgres://app:…@db:5432/app` the part between
 the user's colon and the `@` is masked, and the user and the host stay. When every shape is

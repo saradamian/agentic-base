@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from agentic_base.redaction.patterns import (
@@ -186,14 +188,63 @@ def test_a_value_that_says_where_the_secret_is_is_not_taken_for_it(text) -> None
         ("env:DB_PASSWORD", True),
         ("{env:DB_PASSWORD}", True),
         ("${DB_PASSWORD}", True),
+        ("$DB_PASSWORD", True),
         ("<password>", True),
+        ("<API_KEY>", True),
         ("jsonx:token", False),
         ("json:two words", False),
         ("hunter22secret", False),
+        ("$3cr3t-Pa55word", False),
+        ("$ecretPass9", False),
+        ("{k7Qm2pXz9LwR4tYb}", False),
+        ("<k7Qm2pXz9LwR4tYb>", False),
     ],
 )
 def test_a_reference_is_a_known_prefix_or_a_placeholder(value, expected) -> None:
     assert is_a_reference(value) is expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ('password = "$3cr3t-Pa55word"', 'password = "<CREDENTIAL>"'),
+        ('password = "$Up3r$ecret!"', 'password = "<CREDENTIAL>"'),
+        ('api_key: "<k7Qm2pXz9LwR4tYb>"', 'api_key: "<CREDENTIAL>"'),
+        (
+            "postgres://app:$ecretPass9@example.org/app",
+            "postgres://app:<CREDENTIAL>@example.org/app",
+        ),
+        (
+            "postgres://app:$DB_PASSWORD@example.org/app",
+            "postgres://app:$DB_PASSWORD@example.org/app",
+        ),
+    ],
+)
+def test_a_secret_that_starts_like_a_reference_is_still_masked(text, expected) -> None:
+    """A reference wrongly masked loses nothing; a secret wrongly kept is a leak."""
+    assert _credentials(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "password-" * 3000,
+        "secret_key-" * 3000,
+        "token-" * 5000 + "x",
+        "a." * 10000 + "://x:" + "y" * 10000,
+        "Aa0-_" * 6000,
+    ],
+)
+def test_a_long_run_of_name_characters_is_scanned_in_linear_time(text) -> None:
+    """The layer reads text a caller controls: tool output in a transcript, a call's arguments.
+
+    A match that could start after every `-` took a minute on 4,500 characters of
+    `password-password-…`. Scanned once per run, 30,000 characters take milliseconds.
+    """
+    started = time.perf_counter()
+    PatternDetector().detect(text)
+
+    assert time.perf_counter() - started < 1.0
 
 
 @pytest.mark.parametrize(
