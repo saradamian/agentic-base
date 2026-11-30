@@ -1,8 +1,8 @@
 # Reuse ledger
 
 Every concern gets one of three verdicts. A verdict must rest on a checked fact: the component
-exists, is maintained, and models the thing. An impression is not a verdict. "Feels commodity" is
-not a verdict, and neither is "we already have one".
+exists, is maintained, and models the thing. An impression such as "feels commodity" or "we
+already have one" is not a verdict.
 
 | verdict | meaning |
 |---|---|
@@ -10,13 +10,13 @@ not a verdict, and neither is "we already have one".
 | **BRIDGE** | the standard covers the mechanism; we add a thin, named adaptor for our context |
 | **BUILD** | nothing models this. It exists because our setting needs it |
 
-A BUILD row carries a **revisit-when** condition, because a justification without an expiry
-becomes a superstition.
+A BUILD row carries a **revisit-when** condition, because a reason without an expiry stays in the
+ledger after it stops being true.
 
 ## SURF internal, first choice
 
-Found by searching SURF's own repositories. These are first-choice because they are already run,
-already supported, and already have an owner.
+These rows were found by searching SURF's own repositories. They come first because they are
+already run, already supported, and already have an owner.
 
 | concern | component | verdict |
 |---|---|---|
@@ -30,10 +30,10 @@ already supported, and already have an owner.
 | metrics, logs, dashboards | Prometheus, Grafana, Loki (platform-provided) | ADOPT |
 | API gateway | Kong | ADOPT |
 | relational storage | PostgreSQL as a tenant resource | ADOPT |
-| object storage | MinIO as a tenant resource; SRAM S3 where tenancy follows SRAM | ADOPT |
+| object storage | MinIO as a tenant resource; SRAM S3 where tenancy follows SRAM. MinIO's community edition is no longer maintained: its repository was archived on 25 April 2026 | ADOPT, open until the platform says which object storage it will offer |
 | secrets | SDP secret management, per its guide | ADOPT. It is the fix for secrets-in-job-scripts |
 | identity and collaboration groups | SURFconext, SRAM | ADOPT |
-| shared model inference | Willma, the AI Hub back office | ADOPT where it serves the model needed |
+| shared model inference | AI-hub, SURF's inference service | ADOPT where it serves the model needed |
 | Slurm access from services | slurmrestd, the scheduler's own REST API with a published OpenAPI specification, plus a thin site wrapper. Surveyed 2026-09-13: three hand-written REST clients exist at SURF (an inference service, the AI4Science prototype, an internal stub) and one SSH backend (agentic-env) | ADOPT the REST API and generate the client from its specification; the wrapper is one package in the **hpc block**, not this repository (`archive/docs/architecture/blocks.md`) |
 | software environments on HPC | EasyBuild, SURF's easyconfigs, EESSI | ADOPT |
 
@@ -50,16 +50,16 @@ already supported, and already have an owner.
 | agent security taxonomy | OWASP Top Ten for Agentic Applications, and for agentic skills | ADOPT as the conformance target |
 | retry and backoff | tenacity | ADOPT |
 | dependency advisories on the public repository | GitHub's dependency review, `pip-audit` (Apache-2.0) over the exported lock, and Renovate through its GitHub app | ADOPT. They cover what Dependency Track covers on the platform, for the repository the platform does not build |
-| credential scanning of files and history | gitleaks (MIT), as another SURF repository runs it | ADOPT, with one rule added for a key in the shape a SURF service issues: measured, gitleaks misses it, and GitHub's generic patterns need paid Secret Protection. The rule is the redaction layer's own pattern, and a test holds the two together. The binary is pinned by version and checksum rather than the action, which needs a licence key for an organisation-owned repository |
-| personal-data detection and redaction | a language model on Willma for people and places, GLiNER (Apache-2.0) as the fallback, patterns for the rest. Microsoft Presidio was adopted and then removed | ADOPT GLiNER; the rest is in the source audit below. Presidio is not adopted: with names from a model its remaining job is patterns, and for that it brings spaCy, 56 packages and 285 MB, and its anonymizer pins cryptography below a release with six advisories |
-| site identifiers in a tree that is about to be published | nothing. gitleaks reads credentials, the redaction layer reads personal data, and a hostname, a home directory or an organisation slug is neither | BUILD, and deliberately small: `tests/test_public_hygiene.py`, by shape rather than by word list, with a planted example per detector. It calls the redaction layer's `PatternDetector` for the checksummed money and identity shapes rather than carrying a second copy, and leaves credentials to gitleaks, which also reads the history. People's names are in no gate: the only detector for them needs a model, and a gate that goes permissive when an endpoint is unreachable is worse than none. Revisit when a maintained scanner takes an allow-list of hosts a repository may name |
+| credential scanning of files and history | gitleaks (MIT), as another SURF repository runs it | ADOPT, with one rule added for a key in the shape a SURF service issues: measured, gitleaks misses it, and GitHub's generic patterns need paid Secret Protection. The rule is the redaction layer's own pattern, and a test holds the two together. The binary is pinned by version and checksum, and not through the action, which needs a licence key for an organisation-owned repository |
+| personal-data detection and redaction | a language model on SURF's inference service for people and places, GLiNER (Apache-2.0) as the fallback, patterns for the rest. Microsoft Presidio was adopted and then removed | ADOPT GLiNER; the rest is in the source audit below. Presidio is not adopted: with names from a model its remaining job is patterns, and for that it brings spaCy, 56 packages and 285 MB, and its anonymizer pins cryptography below a release with six advisories |
+| site identifiers in a tree that is about to be published | nothing. gitleaks reads credentials, the redaction layer reads personal data, and a hostname, a home directory or an organisation slug is neither | BUILD, and deliberately small: `tests/test_public_hygiene.py`, by shape and with no word list, with a planted example per detector. It calls the redaction layer's `PatternDetector` for the checksummed money and identity shapes, and carries no second copy of them, and leaves credentials to gitleaks, which also reads the history. People's names are in no gate: the only detector for them needs a model, and a gate that goes permissive when an endpoint is unreachable is worse than none. Revisit when a maintained scanner takes an allow-list of hosts a repository may name |
 
 ## Build, and only these
 
 | concern | why nothing else does it | revisit when |
 |---|---|---|
-| **run record with label and instrument provenance** | trackers record outcomes, not who decided them or whether the decider was working. A corpus that cannot name its scorers can be neither cited nor trained on | a tracker adds a first-class evaluator-provenance field. Watched since October 2026: TRACE v0.2 (Linux Foundation, developer preview) attests model, runtime, policy, data class and a tool-transcript hash; `draft-sharif-agent-audit-trail-06` (an individual IETF draft) hash-chains action records and erases with tombstones. Neither carries the principal, an approval, the disclosure or the scorer. When either reaches 1.0, export to it beside PROV and OpenLineage rather than adopt its storage |
-| **comparison validity** | no experiment tracker adjudicates whether a contrast is sound, and we found no reporting standard in agent evaluation that asks for the per-arm accounting that would show it. The check is ours; the accounting is CONSORT's flow diagram, and the decision is a score interval on each exclusion-rate difference — per channel, pooled so free-text channel names cannot dilute a gap, and over items an arm never attempted — with "too little data" as its own verdict. The flow diagram and the interval are both adopted as standards below rather than reinvented | any tracker ships arm-correlated missingness detection, or an agent-evaluation reporting standard mandates a per-arm exclusion flow |
+| **run record with label and instrument provenance** | trackers record outcomes, not who decided them or whether the decider was working. A corpus that cannot name its scorers can be neither cited nor trained on | a tracker adds a first-class evaluator-provenance field. Watched since October 2026: TRACE v0.2 (Linux Foundation, developer preview) attests model, runtime, policy, data class and a tool-transcript hash; `draft-sharif-agent-audit-trail-06` (an individual IETF draft) hash-chains action records and erases with tombstones. Neither carries the principal, an approval, the disclosure or the scorer. When either reaches 1.0, export to it beside PROV and OpenLineage, and do not adopt its storage |
+| **comparison validity** | no experiment tracker adjudicates whether a contrast is sound, and we found no reporting standard in agent evaluation that asks for the per-arm accounting that would show it. The check is ours; the accounting is CONSORT's flow diagram, and the decision is a score interval on each exclusion-rate difference (per channel, pooled so free-text channel names cannot dilute a gap, and over items an arm never attempted), with "too little data" as its own verdict. The flow diagram and the interval are both adopted as standards below, and not reinvented | any tracker ships arm-correlated missingness detection, or an agent-evaluation reporting standard mandates a per-arm exclusion flow |
 | **agentic execution on batch-scheduled HPC** | the published position is that rollout training does not work on Slurm, for four named reasons: no service discovery, jobs must terminate, no component-level recovery, no dynamic scaling. A national facility cannot leave Slurm | Slurm grows service-level primitives, or the workload moves to Kubernetes |
 | **cross-replica request placement** | **ADOPT on Kubernetes.** The Endpoint Picker in the Gateway API Inference Extension routes on queue depth, KV-cache utilisation, prefix-cache locality and adapter affinity, which is the same signal set we arrived at independently. Build only where there is no cluster to run it on | already the case wherever Kubernetes is available |
 | **the join across planes** | tying a trajectory to the replica that served it, the weights that produced it and the bytes it read, keyed on content hashes. Each plane's tooling knows its own plane only | an exporter publishes the join, at which point delete ours |
@@ -82,27 +82,27 @@ artifacts we adopt, because a reader from that field should recognise what they 
 
 ## Source audit
 
-Every module under `src/agentic_base/` checked against the question this file exists to ask: does
+Every module under `src/agentic_base/` is checked against the question this file exists to ask: does
 something maintained already do this? `tests/test_reuse_ledger.py` fails when a module has no row.
 
 | module | finding | verdict |
 |---|---|---|
 | `observability/conventions.py` | imports `openinference-semantic-conventions` and the OpenTelemetry incubating `gen_ai` attributes, with literal fallbacks when neither is installed | ADOPT, as the row above says. Pin the versions |
-| `observability/tracing.py` | the SDK's FastAPI instrumentation and an exporter chosen by the standard `OTEL_*` variables | ADOPT. Nothing here is a private knob; the one decision of ours is that no endpoint means record-and-drop rather than a default address nobody listens on |
+| `observability/tracing.py` | the SDK's FastAPI instrumentation and an exporter chosen by the standard `OTEL_*` variables | ADOPT. Nothing here is a private knob; the one decision of ours is that no endpoint means record-and-drop, and never a default address that nobody listens on |
 | `utils/logging.py` | structlog plus `asgi-correlation-id`, from the golden-path template | ADOPT |
 | `llm/resilience.py` | retry predicates and a transport pool; the loop belongs to tenacity | ADOPT, correctly split |
 | `migrations/schema.py` | the schema versioned with Alembic, shipped in the package, applied by `agentic-base-migrate`, and checked on start: a local SQLite file is migrated, any other database must already be current | ADOPT Alembic. The start-time refusal is ours, because Alembic migrates when asked and says nothing when nobody asks |
 | `mcp/server.py` | the official `mcp` SDK, 2.x, in the `service` extra: framing, handshake, transports and tracing are the SDK's. Ours are the four tools, the pure dispatch, and the observer seam run as the SDK's own middleware (`recording.ObservingMiddleware`), applying a result rewrite to the structured copy as well as the text; a tool error is raised so the SDK marks it, and a long transcript is served in pages whose size the deployment and the caller set | ADOPT. It hand-rolled the protocol for a week while this row said ADOPT, which is what the ledger test now catches |
-| `code_policy/policy.py` | an AST pre-filter, deliberately not an isolation boundary. **RestrictedPython** (8.5, 2026-08, `>=3.10`) covers the runtime half, guarded builtins and attribute access, and has been attacked for twenty years | BRIDGE. Keep the zero-dependency pre-filter in the library half; any executor added to this repository adopts RestrictedPython for the runtime guard rather than extending this file |
+| `code_policy/policy.py` | an AST pre-filter, deliberately not an isolation boundary. **RestrictedPython** (9.0, 2026-11, Python 3.11 to 3.15) covers the runtime half, guarded builtins and attribute access, and has twenty years of public attacks and fixes behind it | BRIDGE. Keep the zero-dependency pre-filter in the library half. Any executor added to this repository adopts RestrictedPython for the runtime guard, and does not extend this file |
 | `security/netsec.py` | SSRF validation and DNS pinning, for a text (`safe_fetch_text`) and for a stream (`open_checked`). The one wrapper that did this, `advocate`, last released 2020-07 and targets `requests` | BUILD. Revisit when httpx ships an SSRF-safe transport or a maintained library appears |
-| `hpc/job_result.py` | a delimited single-line base64 result channel over Slurm stdout | BUILD. Nothing models a value coming back from a batch job. Revisit when Slurm exposes a result channel |
+| `hpc/job_result.py` | a delimited single-line base64 result channel over Slurm stdout | BUILD. submitit and Parsl also return a job's value, but through a file on a filesystem the compute nodes share, and both must be installed where the job runs. This module reads the value from standard output and needs nothing installed in the job. Revisit when Slurm exposes a result channel |
 | `domain/validity.py` | see the standards table | BUILD the check, ADOPT the standard. Revisit when the build table's row for comparison validity says to |
-| `domain/contrast.py` | the paired difference with its interval, McNemar's exact test and assumption-free bounds, in the standard library. Checked 2026-10-09: statsmodels 0.14.6 carries McNemar's test and Newcombe's interval for independent samples. Its only paired interval is a private risk ratio. scipy carries neither. The library half takes no statistics dependency | BUILD the arithmetic, ADOPT the published methods in the standards table. Revisit when a maintained, dependency-light package carries Newcombe's paired score interval |
-| `adapters.py` | JSONL rows, CSV tables (spreadsheets, MLflow `search_runs` exports) and Inspect AI eval logs (the `.json` document and the `.eval` zip) read into the shape `domain/validity` checks and `domain/outcomes` judges, standard library only; a record with no readable verdict becomes the `no_verdict` exclusion channel rather than an analysed run | BRIDGE. The log schema is Inspect's, read with `json` and `zipfile` rather than by importing `inspect_ai`, which does not install on the library's 3.11 four-dependency floor — an adapter that costs the floor is a second copy of the problem, not an adapter. Revisit when Inspect publishes a dependency-light log reader to import instead |
-| `cli.py` | `agentic-base check`: the validity verdict and the citability summary over logs the caller already has, exit-coded so it gates a CI job — 0 only when the check both passed and could have flagged. `agentic-base calls`: the call log of the tool servers, per tool, and the failed calls with their arguments | BUILD, and deliberately thin: every decision is the domain's, the command only reads files and prints. Revisit when an experiment tracker's CLI adjudicates a contrast, at which point point this command at it |
+| `domain/contrast.py` | the paired difference with its interval, McNemar's exact test and assumption-free bounds, in the standard library. Checked 2026-11-30 against statsmodels 0.15.0: Wilson's interval, Newcombe's interval for independent samples and McNemar's exact test agree with this module to 3 × 10⁻¹⁶ on 13,372 cases. statsmodels' only paired interval is still a private risk ratio, and scipy has no paired interval at all. The library half takes no statistics dependency | BUILD the arithmetic, ADOPT the published methods in the standards table. Revisit when a maintained, dependency-light package carries Newcombe's paired score interval |
+| `adapters.py` | JSONL rows, CSV tables (spreadsheets, MLflow `search_runs` exports) and Inspect AI eval logs (the `.json` document and the `.eval` zip) read into the shape `domain/validity` checks and `domain/outcomes` judges, standard library only; a record with no readable verdict goes to the `no_verdict` exclusion channel and is not analysed | BRIDGE. The log schema is Inspect's. It is read with `json` and `zipfile`, because importing `inspect_ai` would add its dependencies to the library half's four, and an adapter must not raise that count. Revisit when Inspect publishes a dependency-light log reader to import instead |
+| `cli.py` | `agentic-base check`: the validity verdict and the citability summary over logs the caller already has, exit-coded so it gates a CI job: 0 only when the check both passed and could have flagged. `agentic-base calls`: the call log of the tool servers, per tool, and the failed calls with their arguments | BUILD, and deliberately thin: every decision is the domain's, the command only reads files and prints. Revisit when an experiment tracker's CLI adjudicates a contrast, and then point this command at it |
 | `demo.py` | the uneven-timeout scenario generated in memory and printed beside the checked verdict, or written out as the example runs (`--jsonl`), shipped inside the wheel so the README's first commands work from a bare install | BUILD, a worked example held to its output by `tests/test_demo.py`. Revisit when the runnable examples ship in the distribution some other way |
 | `auth.py` | bearer tokens mapped to the tenants each may use, checked on every data route, refusing by default | BRIDGE: FastAPI's `HTTPBearer` carries the scheme; the tenant grants are ours, because no platform component yet says which tenants a caller may write. Revisit when the gateway passes a verified identity with tenant claims from the federation, and check the claim instead of a token |
-| `client.py` | an httpx client for the service's write path, one call per record | ADOPT httpx. The ten lines around it are the call site, not a client library |
+| `client.py` | an httpx client for the service's write path: three write calls (`record`, `approve`, `label`), a context manager and `git_revision` | ADOPT httpx. The module calls the service's API and nothing else |
 | `config.py` | `pydantic-settings` over environment variables | ADOPT |
 | `db.py` | engine and session from SQLModel | ADOPT |
 | `limits.py` | a settings object read through a cached accessor | ADOPT `pydantic-settings`. The accessor is the fix for import-time constants and is ours |
@@ -114,32 +114,40 @@ something maintained already do this? `tests/test_reuse_ledger.py` fails when a 
 | `domain/run_record.py` | the table behind the BUILD row above | BUILD, see the build table. Revisit when that row says to |
 | `domain/outcomes.py` | the label vocabulary, the rules over a structural protocol, and the fields the cross-cutting capabilities write: principal, classification, isolation tier, redaction, approvals, disclosure, content marking | BRIDGE onto MLflow's assessment source for the label; see the store question below. The other fields are ours: no tracker has a place for who approved what, what class of data a run touched, or whether a person was told they were dealing with an AI |
 | `domain/epochs.py` | declaring that a revision changed a field's meaning, and which versions of an imported component are equivalent, and refusing to pool across either | BUILD. No tracker records a dependency version as a pooling key. Revisit when one does |
-| `domain/retention.py` | how long a transcript is kept, the AI Act's six-month floor as a refusal rather than a clamp, and an erasure that empties the transcript and leaves everything the hash chain covers | BUILD. The two regimes are reconcilable only against this record's own shape: which fields are personal and which are evidence. Revisit when the platform offers retention as a tenant resource |
+| `domain/retention.py` | how long a transcript is kept, the AI Act's six-month floor enforced by refusal and never by clamping, and an erasure that empties the transcript and leaves everything the hash chain covers | BUILD. The two regimes are reconcilable only against this record's own shape: which fields are personal and which are evidence. Revisit when the platform offers retention as a tenant resource |
 | `domain/audit.py` | the log the service appends to on every create, label and approval: a snapshot of the audit fields, chained per tenant, with a unique constraint that makes a fork impossible, and the check that compares each run to its latest entry | BUILD, for the same reason as the chain below: a snapshot per change is what lets an outcome attached later stay verifiable. Revisit when the store moves to a database with native tamper evidence, and delete it with the chain |
-| `domain/integrity.py` | a hash chain over audit fields, `hashlib` only | BUILD, deliberately modest. Revisit when the store moves to a database with native tamper evidence, at which point delete this |
+| `domain/integrity.py` | a hash chain over audit fields, `hashlib` only | BUILD, deliberately modest. Revisit when the store moves to a database with native tamper evidence, and then delete this module. Revisit also when each tenant's head can be anchored outside the database: an RFC 3161 timestamp (rfc3161-client) or a SCITT transparency service (RFC 9943) would then reveal a rewrite made before the last anchor |
 | `hpc/clusters.py` | cluster facts as YAML data with a no-secrets guard | ADOPT PyYAML and pydantic; the profile schema is ours and small |
-| `llm/health.py` | a probe that asks for a completion rather than trusting a status code | BUILD. Revisit when vLLM or Willma expose a readiness signal that means "answers", not "listens" |
+| `llm/health.py` | a probe that asks for a completion and does not trust a status code | BUILD. vLLM now documents `/health_generate`, which checks that every engine rank can run the model, and recommends it for readiness. The probe stays, because an endpoint behind a gateway may not pass that route on. Revisit when the gateway in front of the inference service passes such a signal on |
 | `provenance/emit.py` | W3C PROV through `prov`, OpenLineage through `openlineage-python`, a Process Run Crate through `rocrate`; the outcome's scorer and authority ride as declared extensions with a schema file each | ADOPT the three libraries and the profile. The facet is a BRIDGE, and `docs/schemas/OutcomeRunFacet.json` is its contract |
 | `provenance/mlflow_export.py` | a run as an MLflow trace plus a feedback assessment, through MLflow's own client with an explicit experiment, every record field as a span attribute, idempotent by a run-id tag, and a command that exports a tenant; the authority rides in assessment metadata because the schema has no field for it | ADOPT MLflow for the trace UI and as an export target; the metadata keys are the BRIDGE. Revisit when MLflow's assessment source carries authority natively |
 | `redaction/redact.py` | the seam: which transcript fields are text, span replacement, that the record names every instrument that ran and how much it examined, and that a writer's own redaction is not overwritten | BUILD, deliberately small. No redaction library knows a run record's shape. Revisit when the record's transcript is stored in a standard message format a redactor already walks |
 | `redaction/patterns.py` | credentials, contact details, IBAN, card numbers, IP addresses and the Dutch citizen service number, by shape and checksum, standard library only; the credential set merges agentic-env's two corpus scanners | BUILD. Presidio does this and pulls in spaCy, 56 packages and 285 MB, for a names layer we do not use; detect-secrets covers credentials only. Revisit when a maintained, dependency-light library covers both |
-| `redaction/llm.py` | people and places from a model behind an OpenAI-compatible endpoint, over httpx with `llm.resilience`'s retry rules; JSON-schema output, fenced input, pieces, cooldown | BRIDGE: the endpoint is Willma's, the protocol is OpenAI's. Presidio's LangExtract path was not taken because it adds a library for one request shape |
+| `redaction/llm.py` | people and places from a model behind an OpenAI-compatible endpoint, over httpx with `llm.resilience`'s retry predicates and two attempts of its own; JSON-schema output, fenced input, pieces, cooldown | BRIDGE: the endpoint is the inference service's, and the protocol is OpenAI's. Two attempts are not a retry policy, so the module keeps its own loop and the library half does not take tenacity as a fifth dependency. Presidio's LangExtract path was not taken because it adds a library for one request shape |
 | `redaction/gliner.py` | the fallback: a GLiNER PII model in process, GPU when present | ADOPT GLiNER. The capitalisation filter on person spans is ours, because the model tags role nouns as people |
-| `redaction/layered.py` | patterns always, masking before a model sees the text, primary then fallback, closed when neither answers | BUILD. The fail-closed rule is a property of the record, not of any detector. Revisit when the platform offers a redaction service with the same guarantee |
+| `redaction/layered.py` | patterns always, masking before a model sees the text, primary then fallback, closed when neither answers | BUILD. The fail-closed rule belongs to the record and to no detector. Revisit when the platform offers a redaction service with the same guarantee |
 | `redaction/configured.py` | the service's redactor built from `pydantic-settings`, once | ADOPT `pydantic-settings` |
 | `tools/decorator.py` | declaring a tool from the function that implements it | BRIDGE. The `mcp` SDK derives a wire schema from a signature for its own server. This derives the in-process `Tool` of `tools/types.py`, which a consumer's registry and a server both take |
 | `tools/types.py` | the in-process tool contract | BRIDGE. `mcp.types.Tool` is the wire schema; this is the in-process one it is derived from, and the names must match across backends (D1) |
+
+## Outside the package
+
+| part | finding | verdict |
+|---|---|---|
+| `scripts/overlay.py` | composes, checks and syncs a deployment overlay with git, standard library only, so it runs in any pipeline image | BUILD. `deployment-overlay.md` says why a submodule, a subtree and a template do not fit. Revisit when the platform's pipeline can build the software from a subdirectory |
+| `charts/app/` | a Helm chart from the `helm create` scaffold, with templates of ours for the migration job, the retention job, the network policy, the disruption budget and the alert rules | ADOPT Helm |
+| `.github/workflows/` | GitHub Actions, each action pinned by commit: checkout, setup-uv, CodeQL, Scorecard, dependency review, pip-audit, the SBOM, build attestation and PyPI publishing. `release-drift` and `label` are short scripts of ours | ADOPT. The gitleaks binary is pinned by version and checksum, as its row above says |
 
 ## The rule this file encodes
 
 A private copy of a shared concern does not fail loudly. It drifts, and the drift surfaces as a
 measurement artifact somewhere far from the copy. When a row here says ADOPT and our code does it
-anyway, that is a defect, not a preference.
+anyway, that is a defect.
 
 ## Checked against the world
 
 Verdicts above are re-examined against what is published, and a verdict that moves is recorded
-here with its reason rather than edited quietly. Two of the moves went against us.
+here with its reason, and never edited quietly. Two of the moves went against us.
 
 **A label's source is not our idea.** MLflow's assessment model already attaches a source to every
 judgement, typed as human, LLM judge, or code. The claim that nobody records label provenance was
@@ -147,18 +155,17 @@ wrong and is withdrawn. What survives is narrower and still load-bearing: that t
 judgements by *modality*, so a convenience checker and a benchmark's authoritative harness are
 both `CODE` to it, and on our own corpus those two disagreed in both directions with roughly a
 quarter of the disagreements running in the flattering direction. Modality cannot tell you whether
-a number may be cited. The field is also optional, and optional provenance is not supplied, which
-is an argument by analogy rather than a measurement of MLflow: the corpus in D5 of
-`docs/decisions.md`, where 43% of outcomes named no scorer, was produced by *our* optional field,
-not theirs. So `LabelAuthority` is a **BRIDGE**, not a **BUILD**,
-and `mlflow_source_type` exists so a record exports into their schema instead of a private one.
+a number may be cited. The field is also optional, and optional provenance is not supplied. That
+is an argument by analogy, and no measurement of MLflow: the corpus in D5 of `docs/decisions.md`,
+where 43% of outcomes named no scorer, was produced by *our own* optional field. So
+`LabelAuthority` is a **BRIDGE** and no **BUILD**, and `mlflow_source_type` exists so a record
+exports into their schema instead of a private one.
 
-**HAL is the complement, not the competitor.** It went to ICLR 2026 on 21,730 rollouts and
-independently found scaffold choice multiplying cost roughly tenfold, which corroborates our
-inversion result rather than pre-empting it. The division is clean: HAL varies the model and holds
-the scaffold, we vary the scaffold and hold the model. It standardises a harness, which works when
-you own the harness and stops working when tenants bring their own; that is what the arm
-fingerprint is for. ADOPT stands, and we cite them rather than claim the territory.
+**HAL complements this work.** It went to ICLR 2026 on 21,730 rollouts and independently found
+scaffold choice multiplying cost roughly tenfold, which corroborates our inversion result. The
+division is clean: HAL varies the model and holds the scaffold, and we vary the scaffold and hold
+the model. HAL standardises a harness, which works when you own the harness and stops working when
+tenants bring their own. The arm fingerprint is for that case. ADOPT stands, and we cite HAL.
 
 **The agentic serving profile has been published by someone else.** There is now work on KV cache
 management for serving coding agents specifically. "Agentic inference is a distinct prefill-heavy
@@ -172,19 +179,20 @@ evaluation workload either; `archive/docs/architecture/cross-cutting.md` says so
 
 **MCP moved under us.** The SDK went to 2.x for the 2026-07-28 protocol, with OpenTelemetry
 tracing on by default and an in-memory client for tests. This repository serves on it, in the
-service extra; the four tools and the pure dispatch are what remain ours. Two consequences: the SDK traces through the API's global
-provider, so `configure_tracing` sets it, and a test proves an SDK span reaches the exporter; and
-the recording seam runs as the SDK's own `ServerMiddleware`, so the `recording.py` row's BRIDGE
-is real rather than intended. Since 0.8.3 the adapter sits in `recording.py`, so a server outside this
-repository reaches it without the service extra.
+service extra, and only the four tools and the pure dispatch remain ours. The SDK traces through
+the API's global provider, so `configure_tracing` sets it, and a test proves that an SDK span
+reaches the exporter. The recording seam runs as the SDK's own `ServerMiddleware`, so the
+`recording.py` row's BRIDGE is real. Since 0.8.3 the adapter sits in `recording.py`, so a server
+outside this repository reaches it without the service extra.
 
-**The AI Act dates moved; the requirement did not.** The Digital Omnibus defers the Annex III
-high-risk obligations to 2 December 2027 and Annex I to 2 August 2028. GPAI provider duties and
-the Commission's enforcement powers stay on 2 August 2026. `integrity.py` and `compliance.md` say
-so.
+**The AI Act dates moved, and the requirements stayed.** The Digital Omnibus defers the Annex III
+high-risk obligations to 2 December 2027 and Annex I to 2 August 2028. GPAI provider duties have
+applied since 2 August 2025, and the Commission's enforcement powers since 2 August 2026.
+`integrity.py` and `compliance.md` say so.
 
-**The Dutch Cybersecurity Act is live.** In force 15 August 2026; the intended date for higher
-education is March 2027.
+**The Dutch Cybersecurity Act is in force.** It has applied since 15 August 2026. For higher
+education, a regulation has been in consultation since 12 June 2026, and the education ministry
+sets no date beyond "as soon as possible" after the law.
 
 **The Cyber Resilience Act's reporting duty started on 11 September 2026.** Whether it reaches
 this package is open, and `compliance.md` says what either answer would ask for.
@@ -194,13 +202,12 @@ does not change the BRIDGE verdict, and it is the reason the pre-filter's docstr
 says: nothing at this layer is an isolation boundary.
 
 **The GenAI conventions are Development, in their own repository, on their own cadence.** Not one
-attribute is marked stable. Read as a reason to wait, that is wrong; it is the window in which
-proposals land. Both vocabulary packages are pinned in the service extra, so the
+attribute is marked stable. That is no reason to wait, because this is the window in which
+proposals are accepted. Both vocabulary packages are pinned in the service extra, so the
 literal fallbacks are not what runs in the suite, and a test holds every fallback literal to the
 installed value. The two attributes this repository keeps carrying as extensions, scaffold
-identity and label authority, are written up in `archive/docs/architecture/proposals.md`, ready to file. The venue is the
-Linux Foundation's Agentic AI Foundation, where MCP and the conventions now live, not a private
-schema.
+identity and label authority, are written up in `archive/docs/architecture/proposals.md`, ready
+to file with the Linux Foundation's Agentic AI Foundation, where MCP and the conventions now live.
 
 ## The store question, measured 2026-09-12
 
@@ -215,7 +222,7 @@ one screen long.
 | 2. Can the authority vocabulary be reconstructed on read? | **Yes.** Carried in assessment metadata under `agentic_base.*` keys, it comes back intact, and the two modalities that collapse to `CODE` are told apart by it |
 | 3. Can a reader tell a reconstructed authority from a natively stored one? | **No.** There is no native field, and an assessment written by a raw client with the same metadata is byte-identical in every field the store exposes. The store records no writer identity |
 
-So the store stays, and the reason is now a measurement rather than a preference: the property
+So the store stays, and a measurement now gives the reason: the property
 this platform exists to guarantee, that an outcome cannot be recorded without naming its scorer,
 is enforced at exactly one place, and MLflow's API is not that place. MLflow remains ADOPT for
 what it is good at, the trace UI and the export target, through `mlflow_source_type`. Revisit
