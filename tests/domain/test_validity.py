@@ -13,6 +13,7 @@ got wrong, and each must stay red-capable for the reason its name states.
 """
 
 from dataclasses import dataclass
+from statistics import NormalDist
 
 import pytest
 
@@ -199,14 +200,15 @@ def test_a_flagged_channel_describes_its_interval() -> None:
 def test_wilson_interval_matches_published_reference_values() -> None:
     """Reference: Newcombe (1998), Statistics in Medicine 17:857-872, Table I worked example,
     81/263 under the Wilson score method: 0.2553 to 0.3662. The zero-count boundary has the
-    closed form (0, z²/(n+z²)): for 0/5 at z=1.96 that is 3.8416/8.8416 = 0.43449."""
+    closed form (0, z²/(n+z²)): for 0/5 at the exact 95% quantile that is 0.43448."""
     low, high = wilson_interval(81, 263)
     assert low == pytest.approx(0.2553, abs=5e-4)
     assert high == pytest.approx(0.3662, abs=5e-4)
 
     low, high = wilson_interval(0, 5)
     assert low == 0.0
-    assert high == pytest.approx(3.8416 / 8.8416, abs=1e-5)
+    z_squared = NormalDist().inv_cdf(0.975) ** 2
+    assert high == pytest.approx(z_squared / (5 + z_squared), abs=1e-12)
 
     assert wilson_interval(2, 2)[1] == 1.0
 
