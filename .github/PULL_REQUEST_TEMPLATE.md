@@ -8,7 +8,7 @@ Closes #
 ## How it was verified
 
 - [ ] `uv sync --group dev --extra service` then `ruff check`, `ruff format --check`, `mypy src tests`
-- [ ] `pytest tests -q` **with no `-W` flag**. The repository treats warnings as errors; a run that ignores them is not a run.
+- [ ] `pytest tests -q` **with no `-W` flag**. The repository treats warnings as errors, so a run that ignores them proves nothing.
 - [ ] Any new guard was broken on purpose and seen to fail before it was trusted.
 
 ## Portability
