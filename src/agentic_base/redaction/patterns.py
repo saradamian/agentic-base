@@ -90,13 +90,58 @@ def could_not_be_code(value: str) -> bool:
     """Whether a bare value after a secret's name can be taken for the secret.
 
     An agent reads source, and `token = self.token` or `password=password` is code, not a leak.
-    A value counts when it has no brackets, does not start with `$`, and has a digit or a
-    character no identifier has. A bare secret that is one lowercase word is missed; quoted, it
-    is not.
+    A value counts when it has no brackets, is not a reference (`$NAME`, `json:token`), and has
+    a digit or a character no identifier has. A bare secret that is one lowercase word is
+    missed; quoted, it is not.
     """
-    if value.startswith("$") or any(c in value for c in "()[]{}"):
+    if any(c in value for c in "()[]{}") or is_a_reference(value):
         return False
     return any(c.isdigit() or not (c.isalnum() or c in "._-") for c in value)
+
+
+#: Prefixes that say where a value is read from: `json:token` is the field to take a token from,
+#: `env:DB_PASSWORD` the variable that holds it.
+_REFERENCE_PREFIXES = ("env", "file", "json", "header", "cookie")
+
+
+def is_a_reference(value: str) -> bool:
+    """Whether *value* says where a secret is found rather than being one.
+
+    `${DB_PASSWORD}` and `{env:DB_PASSWORD}` are expanded later, `json:token` names a field,
+    and `<password>` or `<CREDENTIAL>` is a placeholder or a value already redacted. A password
+    that happens to have one of these shapes is missed; none of them is the shape a generated
+    secret has.
+    """
+    if value.startswith("$") or (value[:1], value[-1:]) in (("{", "}"), ("<", ">")):
+        return True
+    prefix, colon, rest = value.partition(":")
+    return (
+        bool(colon)
+        and prefix.lower() in _REFERENCE_PREFIXES
+        and bool(rest)
+        and all(c.isalnum() or c in "._-/[]" for c in rest)
+    )
+
+
+def looks_generated(value: str) -> bool:
+    """Whether *value* has the shape of a generated key: long, one alphabet, letters and digits.
+
+    Applied where the name alone is weak evidence. A name with more after its secret word, such
+    as `secret_key_base`, is a secret, but so is the start of `token_type: bearer` and
+    `password_min_length: 12`. Sixteen characters or more from the alphabets of hex, base64 and
+    base64url, with at least one letter and one digit, keeps the first and leaves the others,
+    and leaves a timestamp, which has no letter or has a colon.
+    """
+    return (
+        len(value) >= 16
+        and all(c.isascii() and (c.isalnum() or c in "+/=_.-") for c in value)
+        and any(c.isalpha() for c in value)
+        and any(c.isdigit() for c in value)
+    )
+
+
+def _not_a_reference(value: str) -> bool:
+    return not is_a_reference(value)
 
 
 @dataclass(frozen=True)
@@ -118,29 +163,66 @@ _CREDENTIAL_PATTERNS = (
     r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
     r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----"
     r"(?:[\s\S]*?-----END (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----|[^\n]*)",
-    # An API key in the shape Willma issues: twelve hex, then a full UUID. agentic-env's corpus
-    # scanner had one UUID group too few and matched no real key.
+    # An API key in the shape a model-serving gateway issues: twelve hex, then a full UUID.
+    # agentic-env's corpus scanner had one UUID group too few and matched no real key.
     r"\b[0-9a-f]{12}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
+)
+
+_SECRET_WORD = (
+    r"(?:password|passwd|pwd|secret|secret[_-]?key|api[_-]?key|access[_-]?key"
+    r"|auth[_-]?token|token)"
 )
 
 #: The name of a secret and its separator: `password=`, `PGPASSWORD=`, `"api_key": `,
 #: `aws_secret_access_key = `. The name may carry a prefix; it must end in one of these words.
-_SECRET_NAME = (
-    r"(?i)\b[\w-]*?(?:password|passwd|pwd|secret|secret[_-]?key|api[_-]?key|access[_-]?key"
-    r"|auth[_-]?token|token)[\"']?\s*[:=]\s*"
+_SECRET_NAME = r"(?i)\b[\w-]*?" + _SECRET_WORD + r"[\"']?\s*[:=]\s*"
+
+#: The same words with more of the name after them: `secret_key_base: `, `TOKEN_VALUE=`. The
+#: part after the word starts with `_` or `-`, so `max_tokens: ` is not one.
+_SECRET_NAME_THEN_MORE = (
+    r"(?i)\b[\w-]*?" + _SECRET_WORD + r"[_-][\w-]*?[\"']?\s*[:=]\s*"
 )
+
+#: The password in a URL's userinfo, `postgres://app:PASSWORD@db:5432/app`, without the user
+#: and the host. With every shape on, a password followed by `@` and a dotted host also has an
+#: email address's shape, and the merged span takes the host too. The password runs to the last
+#: `@` before the path, because a password written with an unescaped `@` must not leave its tail
+#: behind.
+_URL_PASSWORD = r"\b[A-Za-z][A-Za-z0-9+.-]*://[^\s:/?#@]*:([^\s/?#]+)@(?=[^\s/?#@])"
 
 _RULES: tuple[_Rule, ...] = (
     *(_Rule(CREDENTIAL, re.compile(p)) for p in _CREDENTIAL_PATTERNS),
     _Rule(CREDENTIAL, re.compile(r"(?i)\bbearer\s+([A-Za-z0-9._~+/=-]{20,})"), group=1),
+    _Rule(CREDENTIAL, re.compile(_URL_PASSWORD), _not_a_reference, group=1),
     # A quoted value runs to its closing quote, spaces included: a passphrase has them.
-    _Rule(CREDENTIAL, re.compile(_SECRET_NAME + r'"([^"\n]{8,})"'), group=1),
-    _Rule(CREDENTIAL, re.compile(_SECRET_NAME + r"'([^'\n]{8,})'"), group=1),
+    _Rule(
+        CREDENTIAL,
+        re.compile(_SECRET_NAME + r'"([^"\n]{8,})"'),
+        _not_a_reference,
+        group=1,
+    ),
+    _Rule(
+        CREDENTIAL,
+        re.compile(_SECRET_NAME + r"'([^'\n]{8,})'"),
+        _not_a_reference,
+        group=1,
+    ),
     _Rule(
         CREDENTIAL,
         re.compile(_SECRET_NAME + r"([^\s\"'`,;&]{8,})"),
         could_not_be_code,
         group=1,
+    ),
+    # Where the name goes on after its secret word, the value must look generated as well: the
+    # same names cover `token_type: bearer` and `password_min_length: 12`.
+    *(
+        _Rule(
+            CREDENTIAL,
+            re.compile(_SECRET_NAME_THEN_MORE + value),
+            looks_generated,
+            group=1,
+        )
+        for value in (r'"([^"\n]{16,})"', r"'([^'\n]{16,})'", r"([^\s\"'`,;&]{16,})")
     ),
     _Rule(
         EMAIL,

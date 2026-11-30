@@ -43,7 +43,16 @@ A credential that carries no shape of its own is found by its name: `password=`,
 `PGPASSWORD=`, `"api_key": "…"`, `aws_secret_access_key = …`. A quoted value is taken to its
 closing quote, spaces included. A bare value is taken when it cannot be code, so
 `token = self.token` and `password=password` in a transcript of an agent reading source stay;
-a bare secret that is one lowercase word without a digit is the case this misses.
+a bare secret that is one lowercase word without a digit is the case this misses. A name that
+goes on after its secret word, such as `secret_key_base`, needs more than the name. The same
+names cover `token_type: bearer` and `password_min_length: 12`, so the value must also look
+generated: sixteen characters or more of hex or base64, with letters and digits. A value that
+says where a secret is kept is not taken for one: `${DB_PASSWORD}`, `{env:API_KEY}`,
+`json:token`, or a placeholder in angle brackets.
+
+A password in a URL is found by its place. In `postgres://app:…@db:5432/app` the part between
+the user's colon and the `@` goes, and the user and the host stay. With every shape on, a
+password before a dotted host also reads as an email address, and the host goes with it.
 
 The item, arm and the other fields the audit log holds as values are kept verbatim there, and an
 erasure leaves them, because removing them would break the chain. They must name the work, not

@@ -5,9 +5,12 @@ from __future__ import annotations
 import pytest
 
 from agentic_base.redaction.patterns import (
+    CREDENTIAL,
     PatternDetector,
     bsn_is_valid,
     iban_is_valid,
+    is_a_reference,
+    looks_generated,
     luhn_is_valid,
 )
 from agentic_base.redaction.redact import replace_spans
@@ -17,11 +20,18 @@ def _redact(text: str) -> str:
     return replace_spans(text, PatternDetector().detect(text)).text
 
 
+def _credentials(text: str) -> str:
+    """What the `credentials` setting of the call log writes: keys and tokens only."""
+    found = [s for s in PatternDetector().detect(text) if s.entity == CREDENTIAL]
+    return replace_spans(text, found).text
+
+
 # Credentials are assembled at run time so no literal in this file has a real token's shape.
 _GITHUB = "gh" + "p_" + "a1B2" * 9
 _GITLAB = "glp" + "at-" + "x" * 20
 _HF = "h" + "f_" + "Q" * 34
-_WILLMA = "77696c6c6d61" + "-0123abcd-0aec-4df0-93f0-" + "0123456789ab"
+_GATEWAY_KEY = "aaaa0000bbbb" + "-0123abcd-0aec-4df0-93f0-" + "0123456789ab"
+_HEX_40 = "3f8a9c0d1e2f" + "3a4b5c6d7e8f" + "9a0b1c2d3e4f" + "5a6b"
 
 
 @pytest.mark.parametrize(
@@ -45,7 +55,7 @@ _WILLMA = "77696c6c6d61" + "-0123abcd-0aec-4df0-93f0-" + "0123456789ab"
             "git clone https://oauth2:<CREDENTIAL>@host/repo",
         ),
         (
-            f"HF_TOKEN {_HF} and key {_WILLMA}",
+            f"HF_TOKEN {_HF} and key {_GATEWAY_KEY}",
             "HF_TOKEN <CREDENTIAL> and key <CREDENTIAL>",
         ),
         ("Authorization: Bearer " + "t" * 32, "Authorization: Bearer <CREDENTIAL>"),
@@ -63,10 +73,62 @@ _WILLMA = "77696c6c6d61" + "-0123abcd-0aec-4df0-93f0-" + "0123456789ab"
             'password = "correct horse battery staple"',
             'password = "<CREDENTIAL>"',
         ),
+        (f"secret_key_base: {_HEX_40}", "secret_key_base: <CREDENTIAL>"),
+        (f'"secret_key_base": "{_HEX_40}"', '"secret_key_base": "<CREDENTIAL>"'),
+        (f"export SECRET_KEY_BASE={_HEX_40}", "export SECRET_KEY_BASE=<CREDENTIAL>"),
+        (
+            "url = redis://:made-up-pass-9@cache:6379/0",
+            "url = redis://:<CREDENTIAL>@cache:6379/0",
+        ),
     ],
 )
 def test_each_identifier_is_replaced_by_its_type(text, expected) -> None:
     assert _redact(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "DATABASE_URL=postgres://app:not-a-real-secret-4711@example.org:5432/app",
+            "DATABASE_URL=postgres://app:<CREDENTIAL>@example.org:5432/app",
+        ),
+        (
+            "git push https://deploy:made-up-token-77@example.org/group/repo.git",
+            "git push https://deploy:<CREDENTIAL>@example.org/group/repo.git",
+        ),
+        (
+            "mysql://app:p@ss-made-up-1@example.org/app",
+            "mysql://app:<CREDENTIAL>@example.org/app",
+        ),
+    ],
+)
+def test_a_password_in_a_url_is_masked_and_the_user_and_host_are_kept(
+    text, expected
+) -> None:
+    """Found where a scan copied lines of an exposed `.env` file into its report."""
+    assert _credentials(text) == expected
+
+
+def test_with_every_shape_on_a_url_password_takes_the_host_with_it() -> None:
+    """`PASSWORD@example.org` is an email address too, and a partial overlap removes both."""
+    text = "postgres://app:not-a-real-secret-4711@example.org:5432/app"
+
+    assert _redact(text) == "postgres://app:<CREDENTIAL>:5432/app"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "postgres://app:${DB_PASSWORD}@example.org/app",
+        "postgres://app:<password>@example.org/app",
+        "ssh://git@example.org:22/group/repo.git",
+        "https://git.example.org:8443/group/repo?next=/login@home",
+        "see https://www.example.org:443 and mail bob@example.org",
+    ],
+)
+def test_a_url_without_a_password_in_it_keeps_every_credential_free_part(text) -> None:
+    assert _credentials(text) == text
 
 
 def test_a_private_key_block_is_removed_whole() -> None:
@@ -90,6 +152,9 @@ def test_a_private_key_block_is_removed_whole() -> None:
         'password = os.environ["DB_PASSWORD"]',
         "export TOKEN=${GITLAB_TOKEN}",
         "max_tokens: 4096000000, prompt_tokens=1234",
+        "token_type: bearer, secret_key_name: x, password_min_length: 12",
+        "token_expires_at: 1777386525123 and token_expiry: 2026-11-30T12:00:00Z",
+        'password_prompt: "Enter the password for the account"',
     ],
 )
 def test_numbers_hashes_and_versions_in_an_agent_transcript_are_left_alone(
@@ -98,11 +163,61 @@ def test_numbers_hashes_and_versions_in_an_agent_transcript_are_left_alone(
     assert _redact(text) == text
 
 
-def test_the_willma_key_shape_has_six_groups() -> None:
-    """agentic-env's corpus scanner had one UUID group too few and matched no real key."""
-    five_groups = "77696c6c6d61-0123abcd-0aec-4df0-0123456789ab"
+@pytest.mark.parametrize(
+    "text",
+    [
+        'keep = { token = "json:token" }',
+        "token=header:X-Auth-Token and session_token=cookie:sessionid",
+        'password = "${DB_PASSWORD}"',
+        'api_key = "{env:API_KEY}"',
+        'password = "<CREDENTIAL>"',
+    ],
+)
+def test_a_value_that_says_where_the_secret_is_is_not_taken_for_it(text) -> None:
+    """A scanner's rule files read a token out of a reply with `token = "json:token"`."""
+    assert _redact(text) == text
 
-    assert _redact(f"key {_WILLMA}") == "key <CREDENTIAL>"
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("json:token", True),
+        ("header:X-Auth-Token", True),
+        ("env:DB_PASSWORD", True),
+        ("{env:DB_PASSWORD}", True),
+        ("${DB_PASSWORD}", True),
+        ("<password>", True),
+        ("jsonx:token", False),
+        ("json:two words", False),
+        ("hunter22secret", False),
+    ],
+)
+def test_a_reference_is_a_known_prefix_or_a_placeholder(value, expected) -> None:
+    assert is_a_reference(value) is expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (_HEX_40, True),
+        ("wJalr/K7" * 3, True),
+        ("1777386525123456", False),
+        ("2026-11-30T12:00:00Z", False),
+        ("abcdefghijklmnopqrst", False),
+        ("a1b2c3d4e5", False),
+    ],
+)
+def test_a_generated_key_is_long_with_letters_and_digits_from_one_alphabet(
+    value, expected
+) -> None:
+    assert looks_generated(value) is expected
+
+
+def test_the_gateway_key_shape_has_six_groups() -> None:
+    """agentic-env's corpus scanner had one UUID group too few and matched no real key."""
+    five_groups = "aaaa0000bbbb-0123abcd-0aec-4df0-0123456789ab"
+
+    assert _redact(f"key {_GATEWAY_KEY}") == "key <CREDENTIAL>"
     assert _redact(f"key {five_groups}") == f"key {five_groups}"
 
 

@@ -16,7 +16,7 @@ from agentic_base.redaction.patterns import CREDENTIAL, PatternDetector
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / ".gitleaks.toml"
 WORKFLOW = ROOT / ".github" / "workflows" / "supply-chain.yml"
-KEY = "77696c6c6d61" + "-0123abcd-0aec-4df0-93f0-" + "0123456789ab"
+KEY = "aaaa0000bbbb" + "-0123abcd-0aec-4df0-93f0-" + "0123456789ab"
 
 
 def _rule_regex() -> str:
