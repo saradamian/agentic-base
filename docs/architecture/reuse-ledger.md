@@ -41,7 +41,7 @@ already run, already supported, and already have an owner.
 
 | concern | component | verdict |
 |---|---|---|
-| span vocabulary for agents, tools, models | OpenTelemetry GenAI conventions plus OpenInference | ADOPT. Pin a version: they moved to a dedicated repository in June 2026 and have no stable schema URL |
+| span vocabulary for agents, tools, models | OpenTelemetry GenAI conventions plus OpenInference | ADOPT. Pin a version: they moved to a dedicated repository in June 2026, and its first release, v0.1.0 of 21 November 2026, marks every attribute Development and has no stable schema URL |
 | experiment tracking and GenAI trace UI | MLflow | ADOPT. Note it is not yet an SDP component, so adopting it means proposing it as one |
 | data and workflow provenance formats | W3C PROV, RO-Crate, OpenLineage, Croissant | ADOPT. Emit the standards, never a private format |
 | inference engine | vLLM | ADOPT |
@@ -58,7 +58,7 @@ already run, already supported, and already have an owner.
 
 | concern | why nothing else does it | revisit when |
 |---|---|---|
-| **run record with label and instrument provenance** | trackers record outcomes, not who decided them or whether the decider was working. A corpus that cannot name its scorers can be neither cited nor trained on | a tracker adds a first-class evaluator-provenance field. Watched since October 2026: TRACE v0.2 (Linux Foundation, developer preview) attests model, runtime, policy, data class and a tool-transcript hash; `draft-sharif-agent-audit-trail-06` (an individual IETF draft) hash-chains action records and erases with tombstones. Neither carries the principal, an approval, the disclosure or the scorer. When either reaches 1.0, export to it beside PROV and OpenLineage, and do not adopt its storage |
+| **run record with label and instrument provenance** | trackers record outcomes, not who decided them or whether the decider was working. A corpus that cannot name its scorers can be neither cited nor trained on | a tracker adds a first-class evaluator-provenance field. Watched since October 2026 and checked again on 1 December 2026: TRACE v0.2 (Linux Foundation, developer preview) and three IETF drafts now carry the principal, an approval and the data class between them, as **Checked against the world** below says. None of them carries the disclosure, the content marking, the isolation tier or the scorer. ISO/IEC 24970, on AI system logging, is under publication, and its fields are not yet checked. When one of the drafts becomes an RFC, or a standard is published, export to it beside PROV and OpenLineage, and do not adopt its storage |
 | **comparison validity** | no experiment tracker adjudicates whether a contrast is sound, and we found no reporting standard in agent evaluation that asks for the per-arm accounting that would show it. The check is ours; the accounting is CONSORT's flow diagram, and the decision is a score interval on each exclusion-rate difference (per channel, pooled so free-text channel names cannot dilute a gap, and over items an arm never attempted), with "too little data" as its own verdict. The flow diagram and the interval are both adopted as standards below, and not reinvented | any tracker ships arm-correlated missingness detection, or an agent-evaluation reporting standard mandates a per-arm exclusion flow |
 | **agentic execution on batch-scheduled HPC** | the published position is that rollout training does not work on Slurm, for four named reasons: no service discovery, jobs must terminate, no component-level recovery, no dynamic scaling. A national facility cannot leave Slurm | Slurm grows service-level primitives, or the workload moves to Kubernetes |
 | **cross-replica request placement** | **ADOPT on Kubernetes.** The Endpoint Picker in the Gateway API Inference Extension routes on queue depth, KV-cache utilisation, prefix-cache locality and adapter affinity, which is the same signal set we arrived at independently. Build only where there is no cluster to run it on | already the case wherever Kubernetes is available |
@@ -147,7 +147,7 @@ anyway, that is a defect.
 ## Checked against the world
 
 Verdicts above are re-examined against what is published, and a verdict that moves is recorded
-here with its reason, and never edited quietly. Two of the moves went against us.
+here with its reason, and never edited quietly. Three of the moves went against us.
 
 **A label's source is not our idea.** MLflow's assessment model already attaches a source to every
 judgement, typed as human, LLM judge, or code. The claim that nobody records label provenance was
@@ -208,6 +208,31 @@ literal fallbacks are not what runs in the suite, and a test holds every fallbac
 installed value. The two attributes this repository keeps carrying as extensions, scaffold
 identity and label authority, are written up in `archive/docs/architecture/proposals.md`, ready
 to file with the Linux Foundation's Agentic AI Foundation, where MCP and the conventions now live.
+
+**The principal and the approval are no longer ours alone.** This was checked against the drafts'
+own texts on 1 December 2026. `draft-sharif-agent-audit-trail` has required a principal since revision
+-07. The principal holds a field for the grant the agent acted under. Since revision -10, from trust level
+L2 up, that field must reference a grant that can be verified without the agent.
+`draft-gilda-wimse-agent-audit-record-02` records an authorization decision. It can also record the kind of
+act a person took on the request before or at that decision: observation, check, decision or release. Both
+are individual drafts. The one working-group draft, the WIMSE group's `draft-ietf-wimse-aims-01`, requires
+audit events to name the authorization decision, and the delegated subject when there is one. TRACE v0.2 already
+carried the data class. None of them carries the disclosure, the content marking, the isolation tier or
+the scorer, so the BUILD row for the run record now stands on those four and on the refusal at the write
+path. When one of the drafts becomes an RFC, the export will map `principal` and `approvals` onto it, as it
+maps the record onto PROV and OpenLineage now.
+
+**ISO/IEC 24970, on AI system logging, is under publication.** Catalogue listings show it at stage
+60.00, under publication, since 24 October 2026. One lists its European adoption as FprEN ISO/IEC 24970, a
+final draft. Its text is not public, and its fields have not been checked here. When it is published, map
+the record onto it field by field, and add an export where it defines a format.
+
+**The conventions' first release renames nothing this repository uses, and still has no scorer.** Version
+0.1.0 of the GenAI conventions, released on 21 November 2026, renames none of the attribute names this
+repository uses. It removes `gen_ai.agent.version` from the internal `invoke_agent` span. It also requires
+structured values for `gen_ai.system_instructions` and `gen_ai.tool.definitions`. This repository defines
+those three names and sets none of them. Its evaluation event, `gen_ai.evaluation.result`, carries a score, a label and an explanation, and
+says nothing about who or what scored. A label's authority stays an extension of ours.
 
 ## The store question, measured 2026-09-12
 
