@@ -302,6 +302,11 @@ class Sampling(BaseModel):
     seed: int | None = None
 
 
+SOURCE_KEY_MAX_CHARS = 200
+"""The longest ``source_key`` a writer may send. A request id or a message offset is far shorter.
+The key is indexed, and a database limits how long an indexed value may be."""
+
+
 class RunRecordCreate(BaseModel):
     """What a caller must supply to record a run.
 
@@ -353,6 +358,12 @@ class RunRecordCreate(BaseModel):
     """The conversation (session, thread) the run belongs to, so the runs of one exchange can be
     read together. OpenTelemetry's ``gen_ai.conversation.id``. Empty for a run that stands
     alone."""
+
+    source_key: str = Field(default="", max_length=SOURCE_KEY_MAX_CHARS)
+    """The writer's own name for this record, such as a gateway's request id, so that a record sent
+    twice is written once. It is unique within a tenant. A second record with the same key and the
+    same content is answered as already recorded, and one with the same key and different content
+    is refused. Empty when the writer has no such name."""
 
     system_prompt: str = ""
     messages: list[dict[str, Any]] = Field(default_factory=list)
@@ -420,6 +431,11 @@ class RunRecordCreate(BaseModel):
     time, and an erasure leaves it, so a writer that puts a person's data here has put it where
     the service will not take it out. The service's own ``redaction`` and ``erasure`` keys live
     here too."""
+
+    @field_validator("source_key")
+    @classmethod
+    def _source_key_has_no_surrounding_space(cls, value: str) -> str:
+        return value.strip()
 
     @field_validator("trace_id")
     @classmethod

@@ -28,6 +28,16 @@ class Settings(BaseSettings):
     assert citable outcomes — the list shape grants none. From the platform's secret management,
     never a file in the image. With ``auth=tokens`` and none set, data routes refuse."""
 
+    source_digest_keys: SecretStr = SecretStr("")
+    """``id:secret`` pairs, comma-separated, for the keyed digest a ``source_key`` is compared with.
+    The first key signs new records; the others only check records they signed, so a key is rotated
+    by putting the new one first and dropping the old one later. Each secret has at least 32
+    characters and no comma. Make each secret random, for example with
+    ``python -c "import secrets; print(secrets.token_urlsafe(32))"``. Give a new secret a new id. If
+    an id's secret changes, the service refuses a record sent again whose first copy that id signed.
+    The refusal says that the secret has changed. When it is empty, a record that carries a
+    ``source_key`` is refused. From the platform's secret management, like ``api_tokens``."""
+
     redaction: str = "none"
     """``none``; ``patterns`` for credentials, contact details, bank numbers and identifiers only;
     ``names`` to add people and places, with the detectors below. See docs/architecture/redaction.md."""

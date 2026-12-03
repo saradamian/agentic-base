@@ -10,8 +10,9 @@ image:
 # Site-specific. Set per environment in the deployment overlay, not here.
 imagePullSecrets: []
 
-# The Secret whose keys become the service's environment: DATABASE_URL, API_TOKENS and, when
-# redaction uses a model, REDACTION_LLM_API_KEY. Created from the platform's secret management.
+# The Secret whose keys become the service's environment: DATABASE_URL, API_TOKENS,
+# SOURCE_DIGEST_KEYS when writers send a source_key, and, when redaction uses a model,
+# REDACTION_LLM_API_KEY. Created from the platform's secret management.
 # Site-specific. Set per environment in the deployment overlay, not here.
 envFromSecret: ""
 

@@ -86,6 +86,7 @@ AUDIT_FIELDS = (
     "conversation_id",
     "sampling",
     "finish_reasons",
+    "source_key",
 )
 """Fields hashed as values: what ran, under what configuration, what it cost, what was decided.
 

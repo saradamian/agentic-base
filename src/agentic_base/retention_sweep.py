@@ -91,6 +91,7 @@ def _erase_record(
     record.principal = erased.principal
     record.approvals = [approval.model_dump() for approval in erased.approvals]
     record.extra = erased.extra
+    record.source_digest = ""
     record.erased_at = now
     session.add(record)
     audit.append(session, record, "erased", actor)

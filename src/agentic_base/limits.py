@@ -62,6 +62,10 @@ class Limits(BaseSettings):
     """How often the service tries one write before answering 409. Writes to one tenant queue, so
     a conflict happens only among a new tenant's first writers on PostgreSQL."""
 
+    batch_max_records: int = 500
+    """The most records one ``POST /runs/batch`` may carry. The batch is written under one lock on
+    the tenant's chain, so a larger one makes every other writer to that tenant wait longer."""
+
     mcp_max_rows: int = 200
     """Rows one MCP call may return. A chat client pays for each of them in context."""
 

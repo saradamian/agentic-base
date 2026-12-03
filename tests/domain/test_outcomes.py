@@ -292,3 +292,24 @@ def test_sampling_refuses_a_parameter_it_does_not_name() -> None:
     )
     with pytest.raises(ValidationError):
         RunRecordCreate(tenant="t", code_revision="c", sampling={"temprature": 0.2})
+
+
+def test_a_source_key_is_kept_without_surrounding_space_and_a_long_one_is_refused() -> (
+    None
+):
+    from pydantic import ValidationError
+
+    from agentic_base.domain.outcomes import SOURCE_KEY_MAX_CHARS, RunRecordCreate
+
+    assert (
+        RunRecordCreate(tenant="t", code_revision="c", source_key="  req-1 ").source_key
+        == "req-1"
+    )
+    assert (
+        RunRecordCreate(tenant="t", code_revision="c", source_key="   ").source_key
+        == ""
+    )
+    with pytest.raises(ValidationError):
+        RunRecordCreate(
+            tenant="t", code_revision="c", source_key="k" * (SOURCE_KEY_MAX_CHARS + 1)
+        )

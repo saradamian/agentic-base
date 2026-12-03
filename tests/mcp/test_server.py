@@ -629,3 +629,21 @@ def test_serving_every_tenant_starts_but_is_warned_about(monkeypatch, capsys) ->
 
     assert resolved_scope() is None
     assert "every tenant's runs are open" in capsys.readouterr().err
+
+
+def test_a_run_read_through_mcp_leaves_out_the_digest_of_what_redaction_removed(
+    session,
+) -> None:
+    run = RunRecord(
+        tenant="tenant-a",
+        item="task-9",
+        source_key="req-1",
+        source_digest="k1:" + "0" * 64,
+    )
+    session.add(run)
+    session.commit()
+
+    payload = call_tool("get_run", {"run_id": run.run_id}, session, TENANT_A)
+
+    assert payload.get("source_key") == "req-1"
+    assert "source_digest" not in json.dumps(payload)

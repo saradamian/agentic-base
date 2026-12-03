@@ -120,6 +120,42 @@ python examples/record_and_ask.py                                           # in
 
 `<version>` is the installed package version.
 
+## Recording a model service's requests
+
+A model service records every request it serves, usually with no transcript. It sends the records
+in batches of one tenant, up to 500 records each (`AP_BATCH_MAX_RECORDS`):
+
+```python
+from agentic_base.client import PendingRun, RunRecorder
+
+recorder = RunRecorder("http://localhost:8080", tenant="example-team", code_revision="gateway-2.4.1")
+answers = recorder.record_batch(
+    [
+        PendingRun(source_key="req-0001", model="some-model", precision="bf16", prompt_tokens=812, completion_tokens=96),
+        PendingRun(source_key="req-0002", model="some-model", precision="bf16", prompt_tokens=40, completion_tokens=12),
+    ]
+)
+```
+
+Each record gets an answer: `created`, `recorded` when its `source_key` already names a record
+with the same content, or `refused` with the reason. A refused record does not stop the others, so
+read every answer. When a queue delivers a request twice, the second copy is not written. A record
+with a key that already names different content is refused. `POST /runs/batch` takes
+`{"records": [...]}` and answers in the same way. A single `POST /runs` honours the key as well. It
+answers a record it already holds with HTTP 200, and a record with the same key and different
+content with HTTP 422.
+
+The comparison needs `SOURCE_DIGEST_KEYS`, one or more `id:secret` pairs, separated by commas, with
+secrets of at least 32 characters and no comma, from the platform's secret management. Make each
+secret random, for example with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. The
+service keeps a digest of each record that carries a `source_key`, as the writer sent it, computed
+with the first secret, because a plain digest of text that redaction removed would let anyone who
+can read the row test guesses at that text. To rotate, put the new key first and keep the old one
+until no record signed with it will be sent again. Give a new secret a new id. If an id's secret
+changes, the service refuses a record sent again whose first copy that id signed. The refusal says
+that the secret has changed. Without keys, a record that carries a `source_key` is refused with the
+reason, and a record without one is written as before.
+
 ## Tokens and local development
 
 In a checkout:

@@ -23,7 +23,7 @@ A run record carries these fields, in groups:
 | group | fields |
 |---|---|
 | where it came from | `tenant`, `code_revision`, `component_versions`, `model`, `endpoint`, `precision`, `sampling`, `system_prompt`, `messages` |
-| what joins it to the rest | `trace_id` (its spans), `conversation_id` (the other runs of one exchange) |
+| what joins it to the rest | `trace_id` (its spans), `conversation_id` (the other runs of one exchange), `source_key` (the writer's own name for it) |
 | for whom, on what | `principal`, `classification`, `isolation_tier`, `disclosure`, `content_marking`, `redaction` |
 | oversight | `approvals`, each saying who said yes to which action and when |
 | the outcome | `status`, `finish_reasons`, `resolved`, `label_source` (who scored it), `instrument`, `degraded` |
@@ -60,7 +60,8 @@ with recorder.run(
     run.messages = [{"role": "user", "content": "Review mr-103."}, {"role": "assistant", "content": "..."}]
 ```
 
-The record is written when the block exits, also on an exception. `examples/service_agent.py` is
+The record is written when the block exits, also on an exception. A model service that records
+every request it serves sends them in batches with `recorder.record_batch`. `examples/service_agent.py` is
 the whole story for a review agent: three runs, how each person was told it was an AI, a
 maintainer's approval, and three verdicts of different standing.
 [Running the service](https://github.com/saradamian/agentic-base/blob/main/docs/service.md) has
