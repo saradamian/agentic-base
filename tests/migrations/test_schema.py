@@ -394,3 +394,34 @@ def test_an_accepted_unverified_log_is_rewritten_and_the_chain_says_so(
         ]
     engine.dispose()
     assert migrated and set(migrated) == {"migrated_unverified"}
+
+
+def test_the_migrated_key_index_refuses_a_reused_key_and_only_that(tmp_path) -> None:
+    """The index covers keyed rows only. Built over every row, it would refuse a tenant's second
+    record without a key, which is almost every record an agent writes."""
+    from sqlalchemy.exc import IntegrityError
+    from sqlmodel import Session
+
+    from agentic_base.domain.run_record import RunRecord
+
+    url = f"sqlite:///{tmp_path / 'db.sqlite'}"
+    upgrade(url)
+    engine = create_engine(url)
+    try:
+        with Session(engine) as session:
+            for key in ("", "", "req-1"):
+                session.add(
+                    RunRecord(tenant="tenant-a", code_revision="c", source_key=key)
+                )
+            session.add(
+                RunRecord(tenant="tenant-b", code_revision="c", source_key="req-1")
+            )
+            session.commit()
+        with Session(engine) as session:
+            session.add(
+                RunRecord(tenant="tenant-a", code_revision="c", source_key="req-1")
+            )
+            with pytest.raises(IntegrityError):
+                session.commit()
+    finally:
+        engine.dispose()

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import subprocess
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from types import TracebackType
 from typing import Any, Literal
@@ -64,6 +65,19 @@ def git_revision(path: str = ".") -> str:
     return out.stdout.strip() if out.returncode == 0 else ""
 
 
+@dataclass(frozen=True)
+class BatchAnswer:
+    """What the service did with one record of a batch."""
+
+    index: int
+    """The record's position in the batch, counted from 0."""
+    outcome: Literal["created", "recorded", "refused"]
+    """``created``, ``recorded`` when its key already names a record with the same content, or ``refused``."""
+    run_id: str = ""
+    reason: str = ""
+    """Why a refused record was not written."""
+
+
 @dataclass
 class PendingRun:
     """A run in progress. Fill in what you know; it is recorded when the block exits."""
@@ -93,6 +107,9 @@ class PendingRun:
     trace_id: str = ""
     """The OpenTelemetry trace the run ran under, when it was traced."""
     conversation_id: str = ""
+    source_key: str = ""
+    """Your own name for this record, such as a request id. A record sent again under it is not
+    written twice, and one with different content under it is refused."""
     sampling: dict[str, Any] = field(default_factory=dict)
     """``temperature``, ``top_p``, ``max_tokens`` and ``seed``, those the request set."""
     finish_reasons: list[str] = field(default_factory=list)
@@ -138,8 +155,8 @@ class RunRecorder:
         """Open a run. Records on exit, including on an exception."""
         return _RunContext(self, PendingRun(**kwargs))
 
-    def record(self, pending: PendingRun) -> str:
-        payload = {
+    def _payload(self, pending: PendingRun) -> dict[str, Any]:
+        return {
             "tenant": self.tenant,
             "code_revision": self.code_revision,
             **{
@@ -148,14 +165,31 @@ class RunRecorder:
                 if key not in ("run_id",)
             },
         }
+
+    def record(self, pending: PendingRun) -> str:
         response = httpx.post(
             f"{self.base_url}/runs",
-            json=payload,
+            json=self._payload(pending),
             headers=self._headers,
             timeout=self._timeout,
         )
         response.raise_for_status()
         return response.json()["run_id"]
+
+    def record_batch(self, runs: Sequence[PendingRun]) -> list[BatchAnswer]:
+        """Record several runs in one call, and say what became of each.
+
+        A refused run does not stop the others, so read every answer. Give each run a
+        ``source_key`` when the same run may be sent again, as from a queue that delivers twice.
+        """
+        response = httpx.post(
+            f"{self.base_url}/runs/batch",
+            json={"records": [self._payload(pending) for pending in runs]},
+            headers=self._headers,
+            timeout=self._timeout,
+        )
+        response.raise_for_status()
+        return [BatchAnswer(**answer) for answer in response.json()["answers"]]
 
     def approve(
         self,

@@ -186,3 +186,45 @@ def test_a_failed_recording_of_a_successful_run_is_raised(monkeypatch) -> None:
 
     with pytest.raises(ConnectionError, match="down"), recorder.run(item="t"):
         pass
+
+
+@pytest.fixture
+def digest_keys(monkeypatch):
+    """A SOURCE_DIGEST_KEYS for the service under test, cleared again however the test ends."""
+    from agentic_base.config import get_settings
+    from agentic_base.routers.runs import get_digest_keys
+
+    monkeypatch.setenv(
+        "SOURCE_DIGEST_KEYS", "k1:" + "1" * 32
+    )  # a test key, not a secret
+    get_settings.cache_clear()
+    get_digest_keys.cache_clear()
+    yield
+    monkeypatch.delenv("SOURCE_DIGEST_KEYS", raising=False)
+    get_settings.cache_clear()
+    get_digest_keys.cache_clear()
+
+
+def test_a_batch_is_recorded_in_one_call_with_an_answer_for_each_run(
+    test_client, monkeypatch, digest_keys
+) -> None:
+    import httpx
+
+    # The recorder sends a timeout, which the test client refuses with a warning.
+    monkeypatch.setattr(
+        httpx, "post", lambda url, *, timeout, **kwargs: test_client.post(url, **kwargs)
+    )
+    recorder = RunRecorder(
+        "http://testserver", tenant="tenant-a", code_revision="abc1234"
+    )
+    runs = [
+        PendingRun(model="some-model", source_key="req-1", prompt_tokens=12),
+        PendingRun(model="some-model", failure_kind="a detail on a completed run"),
+        PendingRun(model="some-model", source_key="req-1", prompt_tokens=12),
+    ]
+
+    answers = recorder.record_batch(runs)
+
+    assert [answer.outcome for answer in answers] == ["created", "refused", "recorded"]
+    assert answers[2].run_id == answers[0].run_id
+    assert "completed" in answers[1].reason

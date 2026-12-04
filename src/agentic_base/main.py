@@ -18,6 +18,7 @@ from agentic_base.observability.tracing import configure_tracing
 from agentic_base.redaction.configured import get_redactor
 from agentic_base.routers.health import health_api_prefix
 from agentic_base.routers.health import router as health_router
+from agentic_base.routers.runs import get_digest_keys
 from agentic_base.routers.runs import router as runs_router
 from agentic_base.utils.logging import LogMiddleware, setup_logging
 
@@ -46,6 +47,8 @@ def get_app() -> FastAPI:
         )
     # Build the redactor now, so a missing extra or model fails the start and not the first write.
     get_redactor()
+    # Read the digest keys now, so a malformed SOURCE_DIGEST_KEYS fails the start.
+    get_digest_keys()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:

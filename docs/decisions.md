@@ -197,3 +197,32 @@ keeps the arguments and the length of the result. It does not keep the result. S
 pattern layer replaces credentials and the identifiers it knows before a line is written. It does
 not find names, so a server whose arguments carry people's names must redact them in its own
 observer. A shared deployment points `AP_CALL_LOG` at its own place or turns it off.
+
+## D13: A model service writes its records in batches
+
+A model service records every request it serves: for whom, which model, at what precision, and what
+it cost. It usually sends no transcript, and the record does not require one. One record per call is
+the wrong shape for it. The write path takes the tenant's chain lock once for each record, so a
+gateway that answers many requests a second would wait on its own records, one call and one lock at
+a time.
+
+`POST /runs/batch` takes up to `batch_max_records` records of one tenant, 500 unless set otherwise.
+Each record is checked and redacted as a single write would be, before any lock is taken. The
+accepted records are then written under one lock, each with its own entry in the chain. The chain and
+its verification stay as they are.
+
+A batch answers for each record: created, already recorded, or refused with the reason. One refused
+record does not stop the rest. A gateway that reads its requests from a queue gets some of them
+twice, so a record may carry `source_key`, the writer's own name for it, such as the gateway's
+request id. A second record with the same key and the same content is reported as already
+recorded and is not written again. One with the same key and different content is refused. A single
+write honours the key as well. The content is compared through a digest of the record as the writer
+sent it, keyed with a secret the service holds. A plain digest of text that redaction removed would
+let anyone who can read the row test guesses at that text. In review, a guessed e-mail address
+was confirmed that way. Without a key configured, a record that carries a `source_key` is refused.
+
+Three other designs were weighed. One chain entry for a whole batch would be cheaper, but it would
+change what an entry is, and every verifier with it. A batch that is refused whole when one record
+is bad would let that record stop the queue it came from. The price of answering for each record is
+that a writer must read every answer. A batch across tenants would need one lock for each tenant,
+taken in a fixed order. A writer can group its records by tenant before it sends them instead.

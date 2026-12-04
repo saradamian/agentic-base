@@ -1,28 +1,33 @@
 """Endpoints for run records and comparison validity."""
 
 import enum
+import hmac
 import json
 import tempfile
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, Literal, NamedTuple, TypeVar
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 from starlette import status
 
 from agentic_base.auth import Access, caller_access
+from agentic_base.config import get_settings
 from agentic_base.db import get_session
 from agentic_base.domain import audit
 from agentic_base.domain.outcomes import DataClass
 from agentic_base.domain.retention import accept_claimed_erasure, was_erased
 from agentic_base.domain.run_record import (
     Approval,
+    DigestKeys,
     LabelUpdate,
     RunRecord,
     RunRecordCreate,
@@ -179,25 +184,38 @@ def _redact_or_refuse(
         ) from None
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
-def create_run(
+@cache
+def get_digest_keys() -> DigestKeys:
+    """The keys from ``SOURCE_DIGEST_KEYS``, read once. A malformed entry fails the start."""
+    return DigestKeys.parse(get_settings().source_digest_keys.get_secret_value())
+
+
+_NO_DIGEST_KEYS = (
+    "this record was not written: it carries a source_key, and this service has no "
+    "SOURCE_DIGEST_KEYS to tell a resent record from a different one. Send it without a "
+    "source_key, or ask the service's operator to set the keys."
+)
+
+
+@dataclass(frozen=True)
+class _Admitted:
+    """A record that passed every check a write makes before it locks the tenant's chain."""
+
+    payload: RunRecordCreate
+    digests: dict[str, str]
+    """The record as sent, digested under every configured key; empty without a ``source_key``."""
+    signing: str
+    """The id of the key whose digest a new row keeps."""
+    claimed_erasure: datetime | None
+
+
+def _admit(
     payload: RunRecordCreate,
-    session: Session = Depends(get_session),
-    redactor: Redactor | None = Depends(get_redactor),
-    access: Access = Depends(caller_access),
-) -> RunRecord:
-    """Record one agent run, transcript and provenance included.
-
-    Tenant and code revision are required and may not be empty: a run that cannot name its
-    code cannot be placed against a later change in what a field means. An outcome may only be
-    supplied together with the scorer that produced it, and a citable scorer only through a token granted that scorer.
-    When redaction is configured, the transcript is redacted before it is written, whatever the
-    writer's own ``redaction`` field claims.
-
-    A payload claiming an erasure in ``extra`` is accepted only when it carries none of what an
-    erasure removes, which is what a replayed export of an erased run looks like; anything else
-    is a run trying to skip retention while keeping its content, and is refused.
-    """
+    redactor: Redactor | None,
+    access: Access,
+    keys: DigestKeys,
+) -> _Admitted:
+    """Check and redact one record, or refuse it with the reason a single write gives."""
     for name, value in (
         ("tenant", payload.tenant),
         ("code_revision", payload.code_revision),
@@ -211,6 +229,12 @@ def create_run(
             )
     access.require(payload.tenant)
     access.require_label_source(payload.label_source)
+    if payload.source_key and not keys:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=_NO_DIGEST_KEYS
+        )
+    digests = keys.digests(payload) if payload.source_key else {}
+    signing = keys.signing if keys else ""
     if redactor is not None:
         payload = _redact_or_refuse(
             payload.classification,
@@ -226,14 +250,264 @@ def create_run(
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
             ) from None
+    return _Admitted(payload, digests, signing, claimed_at)
 
-    def change() -> RunRecord:
-        record = to_record(payload)
-        if was_erased(payload):
-            record.erased_at = claimed_at or record.created_at
-        return record
 
-    return _write(session, payload.tenant, change, "created", access.actor)
+class _Written(NamedTuple):
+    outcome: Literal["created", "recorded", "conflict", "unknown key", "changed key"]
+    record: RunRecord
+
+
+def _write_admitted(
+    session: Session, tenant: str, admitted: list[_Admitted], actor: str
+) -> list[_Written]:
+    """Write admitted records of one tenant under one lock on its chain, with an entry for each.
+
+    A record whose key the tenant already holds is not written again. It is answered as already
+    recorded when its content is the same, and as a conflict when it is not; a key that comes twice
+    in one call is held to the same rule. The comparison uses the key the stored digest names, and
+    a digest whose key is no longer configured cannot be compared at all. A run whose content was
+    erased has no digest left to compare, and a record sent again under its key is answered as
+    already recorded, so an erasure cannot be undone by sending the record again. A conflict at
+    commit is tried again on fresh state, as in :func:`_write`.
+    """
+    keys = {item.payload.source_key for item in admitted if item.payload.source_key}
+    for _ in range(max(1, get_limits().write_attempts)):
+        answers: list[_Written] = []
+        try:
+            audit.lock(session, tenant)
+            held: dict[str, RunRecord] = {}
+            if keys:
+                held = {
+                    record.source_key: record
+                    for record in session.exec(
+                        select(RunRecord).where(
+                            RunRecord.tenant == tenant,
+                            col(RunRecord.source_key).in_(keys),
+                        )
+                    )
+                }
+            for item in admitted:
+                key = item.payload.source_key
+                prior = held.get(key) if key else None
+                if prior is not None:
+                    answers.append(
+                        _Written(_compared(prior.source_digest, item), prior)
+                    )
+                    continue
+                record = to_record(item.payload)
+                record.source_digest = item.digests.get(item.signing, "")
+                if was_erased(item.payload):
+                    record.erased_at = item.claimed_erasure or record.created_at
+                session.add(record)
+                audit.append(session, record, "created", actor)
+                if key:
+                    held[key] = record
+                answers.append(_Written("created", record))
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+        else:
+            # A commit expires every loaded row, and a response is built from the attributes, so the
+            # rows a key matched are refreshed as well as the new ones.
+            for record in {
+                id(answer.record): answer.record for answer in answers
+            }.values():
+                session.refresh(record)
+            return answers
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="another write to this tenant landed first; retry",
+        headers={"Retry-After": "1"},
+    )
+
+
+def _compared(
+    stored: str, item: _Admitted
+) -> Literal["recorded", "conflict", "unknown key", "changed key"]:
+    if not stored:
+        return "recorded"
+    key_id, _, rest = stored.partition(":")
+    digest = item.digests.get(key_id)
+    if digest is None:
+        return "unknown key"
+    if rest.partition(":")[0] != digest.split(":")[1]:
+        return "changed key"
+    return "recorded" if hmac.compare_digest(stored, digest) else "conflict"
+
+
+def _not_written(outcome: str, key: str, stored: str) -> str:
+    key_id = stored.partition(":")[0]
+    if outcome == "unknown key":
+        return (
+            f"this record was not written: source_key {key!r} already names a record of this "
+            f"tenant, and its digest was taken with the key {key_id!r}, which "
+            "this service no longer has. Ask the service's operator to put that key back in "
+            "SOURCE_DIGEST_KEYS, so the two can be compared."
+        )
+    if outcome == "changed key":
+        return (
+            f"this record was not written: source_key {key!r} already names a record of this "
+            f"tenant, and its digest was taken with the key {key_id!r}, whose secret has changed "
+            f"since then. Ask the service's operator to put the old secret back under {key_id!r} "
+            "and to give the new secret an id of its own. The two records can then be compared."
+        )
+    return (
+        f"this record was not written: source_key {key!r} already names a record of this tenant "
+        "with different content. Send a new record under a new key."
+    )
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+def create_run(
+    payload: RunRecordCreate,
+    response: Response,
+    session: Session = Depends(get_session),
+    redactor: Redactor | None = Depends(get_redactor),
+    access: Access = Depends(caller_access),
+    keys: DigestKeys = Depends(get_digest_keys),
+) -> RunRecord:
+    """Record one agent run, transcript and provenance included.
+
+    Tenant and code revision are required and may not be empty: a run that cannot name its
+    code cannot be placed against a later change in what a field means. An outcome may only be
+    supplied together with the scorer that produced it, and a citable scorer only through a token granted that scorer.
+    When redaction is configured, the transcript is redacted before it is written, whatever the
+    writer's own ``redaction`` field claims.
+
+    A payload claiming an erasure in ``extra`` is accepted only when it carries none of what an
+    erasure removes, which is what a replayed export of an erased run looks like; anything else
+    is a run trying to skip retention while keeping its content, and is refused.
+
+    A record whose ``source_key`` its tenant already holds is not written again. The same content
+    is answered with the record already kept, status 200; different content is refused with 422.
+    """
+    admitted = _admit(payload, redactor, access, keys)
+    (answer,) = _write_admitted(session, payload.tenant, [admitted], access.actor)
+    if answer.outcome not in ("created", "recorded"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=_not_written(
+                answer.outcome, payload.source_key, answer.record.source_digest
+            ),
+        )
+    if answer.outcome == "recorded":
+        response.status_code = status.HTTP_200_OK
+    return answer.record
+
+
+class RunBatch(BaseModel):
+    """Records of one tenant, each checked on its own."""
+
+    records: list[dict[str, Any]]
+
+
+class BatchAnswer(BaseModel):
+    """What the service did with one record of a batch."""
+
+    index: int
+    """The record's position in the batch, counted from 0."""
+    outcome: Literal["created", "recorded", "refused"]
+    """``created``, ``recorded`` when its key already names a record with the same content, or ``refused``."""
+    run_id: str = ""
+    """The run kept for the record: the new one, or the one its key already named."""
+    reason: str = ""
+    """Why a refused record was not written."""
+
+
+class BatchResult(BaseModel):
+    tenant: str
+    created: int
+    recorded: int
+    refused: int
+    answers: list[BatchAnswer]
+    """One answer for each record, in the order the records were sent."""
+
+
+def _reasons(exc: ValidationError) -> str:
+    return "; ".join(
+        ".".join(str(part) for part in error["loc"]) + ": " + str(error["msg"])
+        if error["loc"]
+        else str(error["msg"])
+        for error in exc.errors()
+    )
+
+
+@router.post("/batch")
+def create_runs(
+    batch: RunBatch,
+    session: Session = Depends(get_session),
+    redactor: Redactor | None = Depends(get_redactor),
+    access: Access = Depends(caller_access),
+    keys: DigestKeys = Depends(get_digest_keys),
+) -> BatchResult:
+    """Record up to ``batch_max_records`` runs of one tenant, with an answer for each.
+
+    Each record is checked and redacted as ``POST /runs`` would, before the tenant's chain is locked.
+    The records that pass are then written under one lock, each with its own entry in the chain.
+    A refused record does not stop the others. A record whose ``source_key`` the tenant already
+    holds is answered as already recorded when its content is the same, and refused when it is not.
+    """
+    records = batch.records
+    most = get_limits().batch_max_records
+    if not 1 <= len(records) <= most:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"a batch holds from 1 to {most} records, and this one held {len(records)}",
+        )
+    named = [raw.get("tenant") for raw in records]
+    tenant = named[0]
+    if (
+        not isinstance(tenant, str)
+        or not tenant.strip()
+        or any(other != tenant for other in named)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="a batch holds the records of one tenant, and each record names it",
+        )
+    access.require(tenant)
+    answers: dict[int, BatchAnswer] = {}
+    admitted: list[tuple[int, _Admitted]] = []
+    for index, raw in enumerate(records):
+        try:
+            payload = RunRecordCreate.model_validate(raw)
+            admitted.append((index, _admit(payload, redactor, access, keys)))
+        except ValidationError as exc:
+            answers[index] = BatchAnswer(
+                index=index, outcome="refused", reason=_reasons(exc)
+            )
+        except HTTPException as exc:
+            answers[index] = BatchAnswer(
+                index=index, outcome="refused", reason=str(exc.detail)
+            )
+    if admitted:
+        written = _write_admitted(
+            session, tenant, [item for _, item in admitted], access.actor
+        )
+        for (index, item), answer in zip(admitted, written, strict=True):
+            if answer.outcome not in ("created", "recorded"):
+                answers[index] = BatchAnswer(
+                    index=index,
+                    outcome="refused",
+                    reason=_not_written(
+                        answer.outcome,
+                        item.payload.source_key,
+                        answer.record.source_digest,
+                    ),
+                )
+            else:
+                answers[index] = BatchAnswer(
+                    index=index, outcome=answer.outcome, run_id=answer.record.run_id
+                )
+    ordered = [answers[index] for index in range(len(records))]
+    return BatchResult(
+        tenant=tenant,
+        created=sum(answer.outcome == "created" for answer in ordered),
+        recorded=sum(answer.outcome == "recorded" for answer in ordered),
+        refused=sum(answer.outcome == "refused" for answer in ordered),
+        answers=ordered,
+    )
 
 
 class _ExportLine(BaseModel):

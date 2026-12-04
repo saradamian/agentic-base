@@ -29,13 +29,17 @@ Two fields exist because their absence cost something real and are worth naming 
 from __future__ import annotations
 
 import enum
+import hashlib
+import hmac
+import json
 import logging
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import JSON, Column, DateTime
+from sqlalchemy import JSON, Column, DateTime, Index, text
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.types import TypeDecorator
 from sqlmodel import Field, SQLModel
@@ -77,6 +81,7 @@ __all__ = [
     "is_citable",
     "is_excluded",
     "mlflow_source_type",
+    "DigestKeys",
     "payload_or_none",
     "to_record",
 ]
@@ -129,6 +134,17 @@ class RunRecord(SQLModel, table=True):  # type: ignore[call-arg]
     """One agent run, as stored."""
 
     __tablename__ = "run_record"
+    __table_args__ = (
+        # A writer's key names one record of its tenant. Records without a key are not compared.
+        Index(
+            "uq_run_record_tenant_source_key",
+            "tenant",
+            "source_key",
+            unique=True,
+            sqlite_where=text("source_key != ''"),
+            postgresql_where=text("source_key != ''"),
+        ),
+    )
 
     run_id: str = Field(default_factory=lambda: uuid.uuid4().hex, primary_key=True)
     created_at: datetime = Field(
@@ -159,6 +175,16 @@ class RunRecord(SQLModel, table=True):  # type: ignore[call-arg]
     # --- what joins it to its spans and its conversation ----------------------
     trace_id: str = Field(default="", index=True)
     conversation_id: str = Field(default="", index=True)
+    source_key: str = Field(default="")
+    source_digest: str = Field(default="", exclude=True)
+    """``<key id>:<key check>:<HMAC-SHA256>`` of the record as its writer sent it, before redaction,
+    so that a resent record can be told from a different one under the same key. The key check
+    depends on the secret alone, so the service can tell a changed secret from changed content.
+    Empty for a record without a key, and after an erasure.
+
+    It is keyed, and never part of a response, because it is taken over text that redaction removed.
+    A plain digest would let anyone who can read the rest of the row test guesses at that text
+    against it, and in review a guessed e-mail address was confirmed that way."""
     # --- what the model saw ---------------------------------------------------
     system_prompt: str = Field(default="")
     messages: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
@@ -276,6 +302,100 @@ class RunRecord(SQLModel, table=True):  # type: ignore[call-arg]
     def citable(self) -> bool:
         """Whether this run's outcome may be reported as a result."""
         return is_citable(self)
+
+
+DIGEST_KEY_MIN_CHARS = 32
+"""The shortest secret ``SOURCE_DIGEST_KEYS`` accepts. A short secret could be found by trying
+candidates against a stored digest, and the digest would then protect nothing."""
+
+DIGEST_KEY_ID_MAX_CHARS = 16
+"""The longest key id. An id names a key in a stored digest, so it is a short name."""
+
+KEY_CHECK_CHARS = 8
+"""How many hex characters of a key's check value a digest keeps. Eight are enough to see that the
+secret under an id has changed. Anyone who can read a stored digest can test a guessed secret
+against them, so each secret must be random."""
+
+_KEY_CHECK_INPUT = b"key check"
+
+_MALFORMED_KEY = (
+    "SOURCE_DIGEST_KEYS has an entry that is not <id>:<secret>, with an id of letters, digits, "
+    f"'-' and '_' up to {DIGEST_KEY_ID_MAX_CHARS} characters and a secret of at least "
+    f"{DIGEST_KEY_MIN_CHARS} characters that holds no comma"
+)
+
+
+def _key_check(secret: bytes) -> str:
+    check = hmac.new(secret, _KEY_CHECK_INPUT, hashlib.sha256).hexdigest()
+    return check[:KEY_CHECK_CHARS]
+
+
+def _is_key_id(text: str) -> bool:
+    return (
+        0 < len(text) <= DIGEST_KEY_ID_MAX_CHARS
+        and text.replace("-", "").replace("_", "").isalnum()
+    )
+
+
+@dataclass(frozen=True)
+class DigestKeys:
+    """The keys a record's digest is taken with. The first signs new records; every key checks
+    the records it signed, so a rotation refuses nothing until the old key is dropped."""
+
+    keys: tuple[tuple[str, bytes], ...] = ()
+
+    @classmethod
+    def parse(cls, text: str) -> DigestKeys:
+        """Read ``id:secret,id:secret``. A malformed entry is refused by its position in the list.
+        The message quotes nothing of the entry, which could be its secret."""
+        keys: list[tuple[str, bytes]] = []
+        for position, entry in enumerate(
+            (part.strip() for part in text.split(",")), start=1
+        ):
+            if not entry:
+                continue
+            key_id, separator, secret = entry.partition(":")
+            key_id = key_id.strip()
+            if (
+                not separator
+                or not _is_key_id(key_id)
+                or len(secret) < DIGEST_KEY_MIN_CHARS
+            ):
+                raise ValueError(f"{_MALFORMED_KEY}: entry {position}")
+            if any(known == key_id for known, _ in keys):
+                raise ValueError(f"SOURCE_DIGEST_KEYS names the key {key_id!r} twice")
+            keys.append((key_id, secret.encode("utf-8")))
+        return cls(tuple(keys))
+
+    def __bool__(self) -> bool:
+        return bool(self.keys)
+
+    def digests(self, payload: RunRecordCreate) -> dict[str, str]:
+        """The record as its writer sent it, digested under every key, by key id.
+
+        Taken before redaction: a detector built on a model need not redact the same text the same
+        way twice, so a resent record compared after redaction could read as a different one.
+        """
+        content = json.dumps(
+            payload.model_dump(mode="json"),
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        return {
+            key_id: ":".join(
+                (
+                    key_id,
+                    _key_check(secret),
+                    hmac.new(secret, content, hashlib.sha256).hexdigest(),
+                )
+            )
+            for key_id, secret in self.keys
+        }
+
+    @property
+    def signing(self) -> str:
+        """The id of the key that signs new records."""
+        return self.keys[0][0]
 
 
 def to_record(payload: RunRecordCreate) -> RunRecord:
