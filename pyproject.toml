@@ -96,7 +96,9 @@ dev = [
   "pytest-cov==7.1.0",
   "pytest-env==1.8.8",
   "ruff==0.17.6",
-  "mkdocs-techdocs-core==1.7.1",
+  # 2.0 pins pymdown-extensions 13.1.2, which needs Python 3.11.5 or later. The marker limits the
+  # docs tooling to 3.11.5 and later, so requires-python can stay at 3.11.
+  "mkdocs-techdocs-core==2.0.0; python_full_version >= '3.11.5'",
   # The MLflow export test needs MLflow, on both ends of the supported range.
   "mlflow>=3.16,<4",
 

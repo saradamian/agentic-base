@@ -13,6 +13,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -31,6 +33,10 @@ def test_a_planted_relative_link_is_found() -> None:
 
 
 def test_the_documentation_site_builds_in_strict_mode(tmp_path) -> None:
+    pytest.importorskip(
+        "techdocs_core",
+        reason="the docs tooling is not installed; it needs Python 3.11.5 or later",
+    )
     result = subprocess.run(
         [
             sys.executable,
