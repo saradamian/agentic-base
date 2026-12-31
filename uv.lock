@@ -5074,16 +5074,16 @@ wheels = [
 
 [[package]]
 name = "sqlmodel"
-version = "0.0.50"
+version = "0.0.69"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
     { name = "sqlalchemy" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/04/6b/56dac6d06bd15f046f76edfa14eca057dc20c8781cde3df7864f744295d8/sqlmodel-0.0.50.tar.gz", hash = "sha256:8828720c5b6c397df72cdd055286846a352b614da80c1ba05ab7a57b2bb90821", size = 99272, upload-time = "2026-11-13T17:00:38.387Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3d/f3/4b1761ccb262c1a0a345b49d8b383f80d0548e1cc390ab5418018fc50e7d/sqlmodel-0.0.69.tar.gz", hash = "sha256:28470de11207e62ce600bb7709076668e355a1c6e44c451f67aec64c0608aff4", size = 104340, upload-time = "2026-12-31T15:06:13.411Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5c/ad/f3f627bd500cd88f20db43693a20f7316490bfa193e1c05761a32344737f/sqlmodel-0.0.50-py3-none-any.whl", hash = "sha256:df518bc74287e1da0b0d7833cd00f55e77cb1cdc8c27bc29f77eea27acb51c1a", size = 31430, upload-time = "2026-11-13T17:00:37.146Z" },
+    { url = "https://files.pythonhosted.org/packages/b4/03/8d1571802c36229f489fc77bcfa9a40b324b0aef09e7387c067de0da340d/sqlmodel-0.0.69-py3-none-any.whl", hash = "sha256:773901eedcde12f183dea42f68a5a6c1a5b12660f81694db08df9c2420915d13", size = 34005, upload-time = "2026-12-31T15:06:12.111Z" },
 ]
 
 [[package]]
@@ -5207,7 +5207,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6" },
     { name = "rocrate", marker = "extra == 'provenance'", specifier = ">=0.15,<1" },
     { name = "rocrate", marker = "extra == 'service'", specifier = ">=0.15,<1" },
-    { name = "sqlmodel", marker = "extra == 'service'", specifier = "==0.0.50" },
+    { name = "sqlmodel", marker = "extra == 'service'", specifier = "==0.0.69" },
     { name = "structlog", marker = "extra == 'service'", specifier = "==26.1.0" },
     { name = "uvicorn", marker = "extra == 'service'", specifier = "==0.56.0" },
 ]
